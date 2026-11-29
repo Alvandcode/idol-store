@@ -277,7 +277,7 @@
     <string name="form_icon_url">آدرس آیکون (URL)</string>
     <string name="form_package">نام پکیج (اختیاری؛ تشخیص خودکار)</string>
     <string name="form_package_hint">اگر خالی بماند، شناسه واقعی از APK انتشار استخراج می‌شود. فقط در صورت اطمینان می‌توانید آن را دستی وارد کنید.</string>
-    <string name="form_err_package">Invalid Android package name; leave it blank for automatic detection.</string>
+    <string name="form_err_package">نام پکیج نامعتبر است؛ این فیلد را خالی بگذارید تا شناسه از APK به‌صورت خودکار استخراج شود.</string>
     <string name="form_github">ریپو/صفحه ریلیز گیت‌هاب</string>
     <string name="form_website">وب‌سایت سازنده (اختیاری)</string>
     <string name="form_email">ایمیل سازنده (اختیاری)</string>
