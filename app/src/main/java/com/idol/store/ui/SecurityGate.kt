@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
@@ -58,16 +59,16 @@ import com.idol.store.data.engineRows
 import com.idol.store.data.gateStatusFor
 import com.idol.store.data.scannedTag
 
-/** کادر رنگی نتیجه اسکن — استایل‌های هر وضعیت */
+/** کادر رنگی نتیجه اسکن — استایل‌های هر وضعیت؛ در هر تم نسخه‌ی با کنتراست کافی انتخاب می‌شود */
 private data class GateStyle(val color: Color)
 
-private fun gateStyle(status: SecurityGateStatus): GateStyle = when (status) {
-    SecurityGateStatus.ASSESSED -> GateStyle(Color(0xFF16A34A))
-    SecurityGateStatus.WARNING -> GateStyle(Color(0xFFD97706))
-    SecurityGateStatus.INCOMPLETE -> GateStyle(Color(0xFFEA580C))
-    SecurityGateStatus.NOT_SCANNED -> GateStyle(Color(0xFF64748B))
-    SecurityGateStatus.DANGEROUS -> GateStyle(Color(0xFFDC2626))
-    SecurityGateStatus.LOADING -> GateStyle(Color(0xFF64748B))
+private fun gateStyle(status: SecurityGateStatus, dark: Boolean): GateStyle = when (status) {
+    SecurityGateStatus.ASSESSED -> GateStyle(if (dark) Color(0xFF4ADE80) else Color(0xFF166534))
+    SecurityGateStatus.WARNING -> GateStyle(if (dark) Color(0xFFFBBF24) else Color(0xFF92400E))
+    SecurityGateStatus.INCOMPLETE -> GateStyle(if (dark) Color(0xFFFB923C) else Color(0xFF9A3412))
+    SecurityGateStatus.NOT_SCANNED -> GateStyle(if (dark) Color(0xFF94A3B8) else Color(0xFF334155))
+    SecurityGateStatus.DANGEROUS -> GateStyle(if (dark) Color(0xFFF87171) else Color(0xFF991B1B))
+    SecurityGateStatus.LOADING -> GateStyle(if (dark) Color(0xFF94A3B8) else Color(0xFF334155))
 }
 
 private fun gateTitle(status: SecurityGateStatus): Int = when (status) {
@@ -104,7 +105,7 @@ fun SecurityGateSheet(vm: StoreViewModel) {
         report == null -> SecurityGateStatus.NOT_SCANNED
         else -> report.gateStatusFor(request.tag)
     }
-    val style = gateStyle(status)
+    val style = gateStyle(status, MaterialTheme.colorScheme.background.luminance() < 0.5f)
 
     Dialog(onDismissRequest = { vm.cancelGate() }) {
         Card(
@@ -290,7 +291,7 @@ fun SecurityStatusCard(vm: StoreViewModel, appId: String, tag: String) {
         report == null -> SecurityGateStatus.NOT_SCANNED
         else -> report.gateStatusFor(tag)
     }
-    val style = gateStyle(status)
+    val style = gateStyle(status, MaterialTheme.colorScheme.background.luminance() < 0.5f)
 
     Row(
         Modifier

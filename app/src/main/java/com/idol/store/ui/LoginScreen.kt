@@ -180,13 +180,16 @@ fun LoginScreen(vm: AuthViewModel, onLoggedIn: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(10.dp))
-                        Text(
-                            vm.deviceCode!!,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 30.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 4.sp,
-                        )
+                        // کد قابل انتخاب تا کاربر بتواند کپی کند
+                        SelectionContainer {
+                            Text(
+                                vm.deviceCode!!,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 4.sp,
+                            )
+                        }
                         Spacer(Modifier.height(10.dp))
                         Text(
                             stringResource(R.string.login_code_page_hint),

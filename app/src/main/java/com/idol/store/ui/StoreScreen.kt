@@ -11,7 +11,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,6 +34,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -89,7 +89,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -98,6 +101,9 @@ import com.idol.store.data.DownloadState
 import com.idol.store.data.StoreApp
 import com.idol.store.data.downloadKey
 import androidx.compose.material.icons.filled.Shield
+
+/** گرادیان نشانگر نوار پایین — نسخه‌ی روشن‌تر برند تا جوهر تیره خوانا بماند */
+private val NavIndicatorGradient: Brush = Brush.linearGradient(listOf(Color(0xFF22D3EE), Color(0xFF818CF8)))
 
 /** اسکلت اصلی استور با نوار پایین به سبک گوگل‌پلی */
 @Composable
@@ -177,16 +183,17 @@ private fun IdolBottomBar(
             .navigationBarsPadding()
             .padding(horizontal = 18.dp, vertical = 10.dp),
     ) {
-        androidx.compose.runtime.CompositionLocalProvider(
-            LocalLayoutDirection provides LayoutDirection.Ltr,
-        ) {
         val barWidth = maxWidth
         val itemWidth = barWidth / items.size
         val barHeight = 66.dp
 
-        // لغزش نشانگر با فنر (بار همیشه LTR است؛ آینه نمی‌شود)
+        // در RTL ترتیب آیتم‌ها از راست است؛ اندیس نشانگر باید آینه شود
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val visualIndex = if (rtl) items.size - 1 - selected else selected
+
+        // لغزش نشانگر با فنر
         val indicatorX by animateDpAsState(
-            targetValue = itemWidth * selected,
+            targetValue = itemWidth * visualIndex,
             animationSpec = spring(dampingRatio = 0.72f, stiffness = 320f),
             label = "navIndicator",
         )
@@ -214,7 +221,8 @@ private fun IdolBottomBar(
                     .width((itemWidth - 14.dp) * indicatorStretch)
                     .height(barHeight - 14.dp)
                     .clip(CircleShape)
-                    .background(BrandGradient),
+                    // گرادیان روشن تا جوهر تیره روی همه‌ی نقاط ≥4.5:1 کنتراست بگیرد
+                    .background(NavIndicatorGradient),
             )
 
             Row(Modifier.fillMaxSize()) {
@@ -241,15 +249,14 @@ private fun IdolBottomBar(
                         Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                            ) { onSelect(i) },
+                            .clickable { onSelect(i) },
                     ) {
+                        // جوهر تیره روی نشانگر روشن — کنتراست 4.5:1 در هر دو تم
+                        val ink = if (sel) Color(0xFF04222B) else MaterialTheme.colorScheme.onSurfaceVariant
                         Icon(
                             icon,
                             contentDescription = label,
-                            tint = if (sel) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = ink,
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .offset(y = iconLift)
@@ -259,8 +266,8 @@ private fun IdolBottomBar(
                         Text(
                             label,
                             style = MaterialTheme.typography.labelSmall,
-                            fontSize = 10.sp,
-                            color = Color.White,
+                            fontSize = 11.sp,
+                            color = ink,
                             maxLines = 1,
                             modifier = Modifier
                                 .align(Alignment.Center)
@@ -270,7 +277,6 @@ private fun IdolBottomBar(
                     }
                 }
             }
-        }
         }
     }
 }
@@ -337,7 +343,8 @@ private fun HomeTab(
                             Icon(
                                 Icons.Filled.AdminPanelSettings,
                                 contentDescription = stringResource(R.string.admin_panel),
-                                tint = MaterialTheme.colorScheme.primary,
+                                // روی هدر تیره؛ tint ثابت روشن در هر دو تم خوانا است
+                                tint = Color.White,
                             )
                         }
                     }
@@ -358,6 +365,7 @@ private fun HomeTab(
                     .padding(horizontal = 16.dp, vertical = 10.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .semantics { role = Role.Button }
                     .clickable(onClick = onGoToSearch)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
@@ -583,6 +591,7 @@ private fun SearchTab(vm: StoreViewModel, modifier: Modifier) {
             },
             singleLine = true,
             shape = CircleShape,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             colors = OutlinedTextFieldDefaults.colors(
                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                 focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -616,14 +625,14 @@ private fun SearchTab(vm: StoreViewModel, modifier: Modifier) {
 
 // ---------------- دسته‌ها (گرید گرادیانی) ----------------
 
-/** پالت‌های گرادیان برای کاشی‌های دسته‌بندی */
+/** پالت‌های گرادیان کاشی دسته‌بندی — همه با متن سفید ≥4.5:1 کنتراست دارند */
 private val CategoryPalettes = listOf(
-    listOf(Color(0xFF0EA5E9), Color(0xFF6366F1)),
-    listOf(Color(0xFF8B5CF6), Color(0xFFEC4899)),
-    listOf(Color(0xFF10B981), Color(0xFF0EA5E9)),
-    listOf(Color(0xFFF59E0B), Color(0xFFEF4444)),
-    listOf(Color(0xFF22D3EE), Color(0xFF3B82F6)),
-    listOf(Color(0xFFF472B6), Color(0xFF8B5CF6)),
+    listOf(Color(0xFF0369A1), Color(0xFF4F46E5)),
+    listOf(Color(0xFF6D28D9), Color(0xFFBE185D)),
+    listOf(Color(0xFF047857), Color(0xFF0E7490)),
+    listOf(Color(0xFFB45309), Color(0xFFB91C1C)),
+    listOf(Color(0xFF0E7490), Color(0xFF4F46E5)),
+    listOf(Color(0xFFDB2777), Color(0xFF7C3AED)),
 )
 
 @Composable

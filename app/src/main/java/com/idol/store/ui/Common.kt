@@ -105,7 +105,8 @@ fun SectionHeader(
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .clickableNoRipple(onViewAll)
+                    // ripple برای فیدبک لمسی واضح
+                    .clickable(onClick = onViewAll)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }

@@ -105,7 +105,7 @@ fun AppDetailScreen(vm: StoreViewModel, app: StoreApp, onBack: () -> Unit) {
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text(stringResource(R.string.back))
+                    Text(stringResource(R.string.form_cancel))
                 }
             },
         )
@@ -117,7 +117,7 @@ fun AppDetailScreen(vm: StoreViewModel, app: StoreApp, onBack: () -> Unit) {
             title = { Text(stringResource(R.string.detail_delete_title)) },
             text = { Text(err) },
             confirmButton = {
-                TextButton(onClick = { vm.clearCatalogError() }) { Text(stringResource(R.string.back)) }
+                TextButton(onClick = { vm.clearCatalogError() }) { Text(stringResource(R.string.form_cancel)) }
             },
         )
     }

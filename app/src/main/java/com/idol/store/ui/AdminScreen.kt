@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
@@ -81,6 +82,7 @@ fun AdminScreen(onBack: () -> Unit, openEditorFor: com.idol.store.data.StoreApp?
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
         Column(
             Modifier
@@ -179,7 +181,7 @@ private fun AdminDeniedView(vm: AdminViewModel, onBack: () -> Unit) {
         when {
             vm.awaitingApproval -> {
                 Text(
-                    "⏳ " + stringResource(R.string.admin_awaiting_title),
+                    stringResource(R.string.admin_awaiting_title),
                     style = MaterialTheme.typography.titleLarge,
                     textAlign = TextAlign.Center,
                 )
@@ -190,6 +192,15 @@ private fun AdminDeniedView(vm: AdminViewModel, onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
+                vm.pushError?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center,
+                    )
+                }
                 if (vm.requestSent) {
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -215,7 +226,7 @@ private fun AdminDeniedView(vm: AdminViewModel, onBack: () -> Unit) {
 
             else -> {
                 Text(
-                    "⛔ " + stringResource(R.string.admin_no_access),
+                    stringResource(R.string.admin_no_access),
                     color = MaterialTheme.colorScheme.error,
                     textAlign = TextAlign.Center,
                 )
@@ -628,13 +639,21 @@ private fun CategoryEditor(vm: AdminViewModel) {
                     onClick = {},
                     label = { Text(cat) },
                     trailingIcon = {
-                        androidx.compose.material3.Text(
-                            "✕",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .clickable { vm.removeCategory(cat) }
-                                .padding(start = 6.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
-                        )
+                        // آیکون واقعی به‌جای کاراکتر ✕ — با ناحیه‌ی لمس مناسب
+                        Box(
+                            Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .clickable { vm.removeCategory(cat) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.delete),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     },
                 )
             }
@@ -757,7 +776,7 @@ private fun AppForm(vm: AdminViewModel) {
                 if (vm.fetchedLatestTag != null) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "✅ " + stringResource(R.string.admin_latest_stable_fmt, vm.fetchedLatestTag!!),
+                        stringResource(R.string.admin_latest_stable_fmt, vm.fetchedLatestTag!!),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.primary,
                     )
