@@ -46,6 +46,7 @@ data class SecurityGateRequest(
     val app: com.idol.store.data.StoreApp,
     val tag: String,
     val asset: GhAsset,
+    val expectedSha256: String? = null,
 )
 
 sealed interface AppContentState {
@@ -270,13 +271,14 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun download(app: StoreApp, tag: String, asset: GhAsset) {
+    fun download(app: StoreApp, tag: String, asset: GhAsset, expectedSha256: String? = null) {
         val safeId = app.id.replace(Regex("[^a-zA-Z0-9._-]"), "_")
         ApkDownloader.start(
             getApplication(),
             key = downloadKey(app.id, tag),
             url = asset.downloadUrl,
             fileName = "$safeId-$tag.apk",
+            expectedSha256 = expectedSha256,
         )
     }
 
@@ -309,14 +311,21 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     /** به‌جای دانلود مستقیم: اول گیت امنیتی باز می‌شود */
     fun requestDownload(app: StoreApp, tag: String, asset: GhAsset) {
         ensureSecurityLoaded()
-        _securityGate.value = SecurityGateRequest(app, tag, asset)
+        val report = _security.value[app.id]?.takeIf {
+            it.scannedTag == null || it.scannedTag == tag
+        }
+        val expectedSha256 = report?.scannedAssets
+            ?.firstOrNull { it.name.equals(asset.name, ignoreCase = true) }
+            ?.sha256
+            ?.takeIf { it.matches(Regex("(?i)[0-9a-f]{64}")) }
+        _securityGate.value = SecurityGateRequest(app, tag, asset, expectedSha256)
     }
 
     /** تایید کاربر پس از دیدن نتیجه اسکن → دانلود */
     fun confirmGateDownload() {
         val g = _securityGate.value ?: return
         _securityGate.value = null
-        download(g.app, g.tag, g.asset)
+        download(g.app, g.tag, g.asset, g.expectedSha256)
     }
 
     /** کاربر دانلود را رد کرد */
