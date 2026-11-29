@@ -7,10 +7,12 @@
     <!-- برای اعلان بروزرسانی (اندروید 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- تشخیص نصب‌بودن اپ‌ها (Package Visibility؛ اندروید 10+) -->
+    <!-- فقط اپ‌های دارای آیکون لانچر برای تشخیص وضعیت نصب قابل مشاهده‌اند.
+         این دامنه از QUERY_ALL_PACKAGES محدودتر و با اصل حداقل‌سازی دسترسی سازگار است. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
 
