@@ -62,7 +62,7 @@ import com.idol.store.data.scannedTag
 private data class GateStyle(val color: Color)
 
 private fun gateStyle(status: SecurityGateStatus): GateStyle = when (status) {
-    SecurityGateStatus.SAFE -> GateStyle(Color(0xFF16A34A))
+    SecurityGateStatus.ASSESSED -> GateStyle(Color(0xFF16A34A))
     SecurityGateStatus.WARNING -> GateStyle(Color(0xFFD97706))
     SecurityGateStatus.INCOMPLETE -> GateStyle(Color(0xFFEA580C))
     SecurityGateStatus.NOT_SCANNED -> GateStyle(Color(0xFF64748B))
@@ -71,7 +71,7 @@ private fun gateStyle(status: SecurityGateStatus): GateStyle = when (status) {
 }
 
 private fun gateTitle(status: SecurityGateStatus): Int = when (status) {
-    SecurityGateStatus.SAFE -> R.string.sec_status_safe
+    SecurityGateStatus.ASSESSED -> R.string.sec_status_assessed
     SecurityGateStatus.WARNING -> R.string.sec_status_warning
     SecurityGateStatus.INCOMPLETE -> R.string.sec_status_incomplete
     SecurityGateStatus.NOT_SCANNED -> R.string.sec_status_not_scanned
@@ -80,7 +80,7 @@ private fun gateTitle(status: SecurityGateStatus): Int = when (status) {
 }
 
 private fun gateSubtitle(status: SecurityGateStatus): Int = when (status) {
-    SecurityGateStatus.SAFE -> R.string.sec_status_safe_sub
+    SecurityGateStatus.ASSESSED -> R.string.sec_status_assessed_sub
     SecurityGateStatus.WARNING -> R.string.sec_status_warning_sub
     SecurityGateStatus.INCOMPLETE -> R.string.sec_status_incomplete_sub
     SecurityGateStatus.NOT_SCANNED -> R.string.sec_status_not_scanned_sub
@@ -162,7 +162,7 @@ fun SecurityGateSheet(vm: StoreViewModel) {
                                     )
                                     else -> Icon(
                                         imageVector = when (status) {
-                                            SecurityGateStatus.SAFE -> Icons.Filled.GppGood
+                                            SecurityGateStatus.ASSESSED -> Icons.Filled.GppGood
                                             SecurityGateStatus.DANGEROUS -> Icons.Filled.GppBad
                                             SecurityGateStatus.WARNING -> Icons.Filled.GppMaybe
                                             SecurityGateStatus.INCOMPLETE -> Icons.Filled.GppMaybe
@@ -184,7 +184,21 @@ fun SecurityGateSheet(vm: StoreViewModel) {
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        if (status == SecurityGateStatus.INCOMPLETE || status == SecurityGateStatus.WARNING) {
+                        report?.trustPercent?.let { score ->
+                            Text(
+                                stringResource(R.string.sec_trust_percent_fmt, score.coerceIn(1, 100)),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        report?.assessmentCoveragePercent?.let { coverage ->
+                            Text(
+                                stringResource(R.string.sec_coverage_percent_fmt, coverage.coerceIn(0, 100)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (status == SecurityGateStatus.INCOMPLETE || status == SecurityGateStatus.WARNING || status == SecurityGateStatus.DANGEROUS) {
                             // توضیح = فقط شمارش مثبت/منفی (درصد و ردیف‌ها در ادامه)
                             val sc = scanScore(report)
                             if (sc != null && sc.total > 0) {
@@ -203,6 +217,22 @@ fun SecurityGateSheet(vm: StoreViewModel) {
                             }
                             Spacer(Modifier.height(8.dp))
                             EngineBreakdown(report)
+                            report?.trustFindings?.take(5)?.forEach { finding ->
+                                finding.description?.takeIf { it.isNotBlank() }?.let { description ->
+                                    Text(
+                                        "• ${finding.severity ?: "info"}: $description",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            if (report?.coverageGaps?.isNotEmpty() == true) {
+                                Text(
+                                    stringResource(R.string.sec_coverage_gaps_fmt, report.coverageGaps.size),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         } else {
                             Text(
                                 stringResource(gateSubtitle(status)),
@@ -225,13 +255,6 @@ fun SecurityGateSheet(vm: StoreViewModel) {
                 Spacer(Modifier.height(16.dp))
 
                 when (status) {
-                    SecurityGateStatus.DANGEROUS -> {
-                        // تهدید قطعی → دانلود مسدود، فقط بستن
-                        Button(
-                            onClick = { vm.cancelGate() },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(R.string.sec_close_btn)) }
-                    }
                     SecurityGateStatus.LOADING -> {
                         OutlinedButton(
                             onClick = { vm.cancelGate() },
@@ -285,7 +308,7 @@ fun SecurityStatusCard(vm: StoreViewModel, appId: String, tag: String) {
             )
             else -> Icon(
                 imageVector = when (status) {
-                    SecurityGateStatus.SAFE -> Icons.Filled.GppGood
+                    SecurityGateStatus.ASSESSED -> Icons.Filled.GppGood
                     SecurityGateStatus.DANGEROUS -> Icons.Filled.GppBad
                     SecurityGateStatus.WARNING, SecurityGateStatus.INCOMPLETE -> Icons.Filled.GppMaybe
                     else -> Icons.Filled.HelpOutline
@@ -508,7 +531,7 @@ fun EngineBreakdown(report: SecurityResult?) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         // ---- گیج عقربه‌ای امتیاز اسکن ----
         if (score != null && score.total > 0) {
-            ScanGauge(score.pct)
+            ScanGauge(report?.trustPercent?.coerceIn(1, 100) ?: score.pct)
             Spacer(Modifier.height(4.dp))
         }
 
