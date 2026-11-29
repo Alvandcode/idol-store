@@ -96,11 +96,9 @@ fun SecurityGateSheet(vm: StoreViewModel) {
     val loading by vm.securityLoading.collectAsState()
     val request = gate ?: return
 
-    val report: SecurityResult? = securityMap[request.app.id]?.takeIf {
-        it.scannedTag == null || it.scannedTag == request.tag
-    }
+    val report: SecurityResult? = securityMap[request.app.id]?.takeIf { it.scannedTag == request.tag }
     val status = when {
-        loading && report == null -> SecurityGateStatus.LOADING
+        loading -> SecurityGateStatus.LOADING
         report == null -> SecurityGateStatus.NOT_SCANNED
         else -> report.gateStatusFor(request.tag)
     }
@@ -266,7 +264,17 @@ fun SecurityGateSheet(vm: StoreViewModel) {
                             Button(
                                 onClick = { vm.confirmGateDownload() },
                                 modifier = Modifier.weight(1f),
-                            ) { Text(stringResource(R.string.sec_confirm_btn)) }
+                            ) {
+                                val confirmLabel = when (status) {
+                                    SecurityGateStatus.ASSESSED -> R.string.sec_confirm_assessed_btn
+                                    SecurityGateStatus.WARNING,
+                                    SecurityGateStatus.INCOMPLETE,
+                                    SecurityGateStatus.DANGEROUS -> R.string.sec_confirm_warning_btn
+                                    SecurityGateStatus.NOT_SCANNED -> R.string.sec_confirm_unscanned_btn
+                                    else -> R.string.sec_confirm_btn
+                                }
+                                Text(stringResource(confirmLabel))
+                            }
                             OutlinedButton(
                                 onClick = { vm.cancelGate() },
                                 modifier = Modifier.weight(1f),
@@ -284,9 +292,9 @@ fun SecurityGateSheet(vm: StoreViewModel) {
 fun SecurityStatusCard(vm: StoreViewModel, appId: String, tag: String) {
     val securityMap by vm.securityStates.collectAsState()
     val loading by vm.securityLoading.collectAsState()
-    val report = securityMap[appId]?.takeIf { it.scannedTag == null || it.scannedTag == tag }
+    val report = securityMap[appId]?.takeIf { it.scannedTag == tag }
     val status = when {
-        loading && report == null -> SecurityGateStatus.LOADING
+        loading -> SecurityGateStatus.LOADING
         report == null -> SecurityGateStatus.NOT_SCANNED
         else -> report.gateStatusFor(tag)
     }
