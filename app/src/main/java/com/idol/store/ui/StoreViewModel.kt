@@ -328,20 +328,25 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
         loadSecurityReport(force = true)
     }
 
-    /** تأیید صریح کاربر پس از نمایش نتیجه (یا اعلام نبود گزارش) → دانلود */
+    /** دریافت مجدد گزارش از سرور؛ این کار اسکن تازه اجرا نمی‌کند. */
+    fun refreshSecurityReport() {
+        loadSecurityReport(force = true)
+    }
+
+    /** فقط پس از وجود گزارش دقیق همین نسخه و تأیید آگاهانه کاربر دانلود را آغاز می‌کند. */
     fun confirmGateDownload() {
         if (_securityLoading.value) return
         val g = _securityGate.value ?: return
+        val report = _security.value[g.app.id]?.takeIf { it.scannedTag == g.tag } ?: return
+        if (report.gateStatusFor(g.tag) == SecurityGateStatus.NOT_SCANNED) return
+
         _securityGate.value = null
-        // هش فقط وقتی پذیرفته می‌شود که گزارش دقیقاً متعلق به همین نسخه باشد.
-        val report = _security.value[g.app.id]?.takeIf { it.scannedTag == g.tag }
-        val expectedSha256 = report?.scannedAssets
-            ?.firstOrNull {
+        val expectedSha256 = report.scannedAssets
+            .firstOrNull {
                 it.name.equals(g.asset.name, ignoreCase = true) && it.integrityVerified == true
             }
             ?.sha256
             ?.takeIf { it.matches(Regex("(?i)[0-9a-f]{64}")) }
-            ?: g.expectedSha256
         download(g.app, g.tag, g.asset, expectedSha256)
     }
 
