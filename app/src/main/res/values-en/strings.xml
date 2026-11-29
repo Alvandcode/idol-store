@@ -113,6 +113,7 @@
     <string name="sec_confirm_assessed_btn">I reviewed the result — download</string>
     <string name="sec_confirm_warning_btn">I accept the warning — download</string>
     <string name="sec_confirm_unscanned_btn">Download without a scan report</string>
+    <string name="sec_retry_report_btn">Check report again</string>
     <string name="sec_cancel_btn">Cancel download</string>
     <string name="sec_close_btn">Close</string>
     <string name="sec_scanned_version_fmt">Scanned version: %1$s</string>
