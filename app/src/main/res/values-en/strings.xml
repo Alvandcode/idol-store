@@ -244,6 +244,8 @@
     <string name="form_description_en">Description (English)</string>
     <string name="form_icon_url">Icon URL</string>
     <string name="form_package">Package name (for install detection)</string>
+    <string name="form_package_hint">Enter the exact Android applicationId, e.g. com.example.app; this is not the catalog ID or repository name.</string>
+    <string name="form_err_package">A valid Android package name is required. Copy it from the project's applicationId or APK.</string>
     <string name="form_github">Repo / release page on GitHub</string>
     <string name="form_website">Developer website (optional)</string>
     <string name="form_email">Developer email (optional)</string>
