@@ -325,7 +325,16 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     fun confirmGateDownload() {
         val g = _securityGate.value ?: return
         _securityGate.value = null
-        download(g.app, g.tag, g.asset, g.expectedSha256)
+        // گزارش ممکن است بعد از باز شدن دیالوگ دریافت شده باشد؛ هش را در لحظه تأیید دوباره می‌خوانیم.
+        val report = _security.value[g.app.id]?.takeIf {
+            it.scannedTag == null || it.scannedTag == g.tag
+        }
+        val expectedSha256 = report?.scannedAssets
+            ?.firstOrNull { it.name.equals(g.asset.name, ignoreCase = true) }
+            ?.sha256
+            ?.takeIf { it.matches(Regex("(?i)[0-9a-f]{64}")) }
+            ?: g.expectedSha256
+        download(g.app, g.tag, g.asset, expectedSha256)
     }
 
     /** کاربر دانلود را رد کرد */
