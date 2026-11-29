@@ -11,6 +11,7 @@ import okhttp3.Request
 /** گزارش کامل امنیتی منتشرشده در ریپوی کاتالوگ (Idol Security Scanner schema v3). */
 @Serializable
 data class SecurityReport(
+    val schemaVersion: Int = 0,
     val results: List<SecurityResult> = emptyList(),
 )
 
@@ -154,7 +155,10 @@ object SecurityRepository {
                 if (!response.isSuccessful) return@withContext emptyList()
                 val body = response.body?.string().orEmpty()
                 if (body.isBlank()) return@withContext emptyList()
-                json.decodeFromString<SecurityReport>(body).results
+                val report = json.decodeFromString<SecurityReport>(body)
+                // اپ فقط گزارش جدید schema v3 را می‌پذیرد؛ گزارش قدیمی بدون امتیاز اعتماد/پوشش کافی نیست.
+                if (report.schemaVersion < 3) return@withContext emptyList()
+                report.results
             }
         } catch (_: Exception) {
             emptyList()
