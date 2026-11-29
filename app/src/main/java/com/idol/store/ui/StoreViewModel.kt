@@ -316,7 +316,9 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
             it.scannedTag == null || it.scannedTag == tag
         }
         val expectedSha256 = report?.scannedAssets
-            ?.firstOrNull { it.name.equals(asset.name, ignoreCase = true) }
+            ?.firstOrNull {
+                it.name.equals(asset.name, ignoreCase = true) && it.integrityVerified == true
+            }
             ?.sha256
             ?.takeIf { it.matches(Regex("(?i)[0-9a-f]{64}")) }
         _securityGate.value = SecurityGateRequest(app, tag, asset, expectedSha256)
@@ -331,7 +333,9 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
             it.scannedTag == null || it.scannedTag == g.tag
         }
         val expectedSha256 = report?.scannedAssets
-            ?.firstOrNull { it.name.equals(g.asset.name, ignoreCase = true) }
+            ?.firstOrNull {
+                it.name.equals(g.asset.name, ignoreCase = true) && it.integrityVerified == true
+            }
             ?.sha256
             ?.takeIf { it.matches(Regex("(?i)[0-9a-f]{64}")) }
             ?: g.expectedSha256
