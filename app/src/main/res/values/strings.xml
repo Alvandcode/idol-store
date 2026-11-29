@@ -114,6 +114,7 @@
     <string name="sec_confirm_assessed_btn">نتیجه را دیدم؛ دانلود کن</string>
     <string name="sec_confirm_warning_btn">هشدار را می‌پذیرم؛ دانلود کن</string>
     <string name="sec_confirm_unscanned_btn">دانلود بدون گزارش اسکن</string>
+    <string name="sec_retry_report_btn">بررسی دوباره گزارش</string>
     <string name="sec_cancel_btn">لغو دانلود</string>
     <string name="sec_close_btn">بستن</string>
     <string name="sec_scanned_version_fmt">نسخه بررسی‌شده: %1$s</string>
