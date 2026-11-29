@@ -91,7 +91,7 @@
 
     <!-- Security gate -->
     <string name="security_gate_title">Security scan result</string>
-    <string name="security_gate_hint">The server's latest automated scan report for this exact release is shown here. Review it before downloading; it is not a guarantee of safety.</string>
+    <string name="security_gate_hint">The latest automated server scan report for this exact release is shown here. Review it before downloading; it is not a guarantee of safety.</string>
     <string name="security_scanning">Retrieving security report…</string>
     <string name="security_scanning_sub">Download stays unavailable until the report has been retrieved and shown.</string>
     <string name="sec_status_assessed">Assessment completed</string>
