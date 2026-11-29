@@ -89,6 +89,8 @@ data class SecurityAsset(
     val name: String,
     val sha256: String? = null,
     val status: String? = null,
+    @SerialName("integrity_verified") val integrityVerified: Boolean? = null,
+    @SerialName("release_digest_status") val releaseDigestStatus: String? = null,
 )
 
 /** وضعیت نهایی گیت امنیتی برای نمایش در UI */
