@@ -100,7 +100,7 @@ fun SecurityGateSheet(vm: StoreViewModel) {
     val status = when {
         loading -> SecurityGateStatus.LOADING
         report == null -> SecurityGateStatus.NOT_SCANNED
-        else -> report.gateStatusFor(request.tag)
+        else -> report.gateStatusFor(request.tag, request.asset.name)
     }
     val style = gateStyle(status)
 
@@ -300,14 +300,14 @@ fun SecurityGateSheet(vm: StoreViewModel) {
 
 /** نوار وضعیت اسکن روی صفحه اپ — نتیجه بدون نیاز به زدن دانلود دیده می‌شود */
 @Composable
-fun SecurityStatusCard(vm: StoreViewModel, appId: String, tag: String) {
+fun SecurityStatusCard(vm: StoreViewModel, appId: String, tag: String, assetName: String) {
     val securityMap by vm.securityStates.collectAsState()
     val loading by vm.securityLoading.collectAsState()
     val report = securityMap[appId]?.takeIf { it.scannedTag == tag }
     val status = when {
         loading -> SecurityGateStatus.LOADING
         report == null -> SecurityGateStatus.NOT_SCANNED
-        else -> report.gateStatusFor(tag)
+        else -> report.gateStatusFor(tag, assetName)
     }
     val style = gateStyle(status)
 
