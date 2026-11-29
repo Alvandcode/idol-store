@@ -71,7 +71,11 @@ class GitHubService(private val tokenProvider: () -> String?) {
      */
     suspend fun hasPushAccess(repo: String, login: String): Boolean {
         val (code, _) = get("https://api.github.com/repos/$repo/collaborators/$login?permission=push")
-        return code == 204
+        return when (code) {
+            204 -> true   // گیت‌هاب واقعاً تأیید کرد: دسترسی push دارد
+            404 -> false  // نه همکار است و نه دعوت باز (پاسخ واقعی گیت‌هاب)
+            else -> throw GitHubApiException(code, repo)  // 401/403/429/… → علت صریح
+        }
     }
 
     /** اطلاعات کلی ریپو: توضیحات، وب‌سایت، آدرس — برای صفحه اختصاصی هر پروژه */

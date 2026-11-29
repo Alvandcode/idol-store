@@ -16,6 +16,7 @@ import com.idol.store.data.AdminRegistry
 import com.idol.store.data.AdminRegistryStore
 import com.idol.store.data.AuthManager
 import com.idol.store.data.ExchangeResult
+import com.idol.store.data.GitHubApiException
 import com.idol.store.data.Catalog
 import com.idol.store.data.CatalogRepository
 import com.idol.store.data.GitHubService
@@ -164,6 +165,10 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
 
     private var login: String? = null
 
+    /** علت صریح شکست چک دسترسی push (404=دعوت قبول نشده، 403=توکن ناکافی، …) */
+    var pushError by mutableStateOf<String?>(null)
+        private set
+
     init {
         reload()
     }
@@ -205,9 +210,15 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                 } else null
 
                 // تأیید نهایی از گیت‌هاب: فقط توکنِ دارای دسترسی push واقعی
+                pushError = null
                 val pushOk = if (login != null) try {
                     gh.hasPushAccess(BuildConfig.CATALOG_REPO, login!!)
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    pushError = if (e is GitHubApiException && e.code == 404) {
+                        ctx.getString(R.string.admin_invite_pending)
+                    } else {
+                        ctx.getString(R.string.admin_check_failed_fmt, AppErrors.message(ctx, e))
+                    }
                     false
                 } else false
 

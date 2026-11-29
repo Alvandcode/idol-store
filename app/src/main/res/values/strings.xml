@@ -234,6 +234,8 @@
     <string name="admin_easy_login_ok">ورود موفق!</string>
     <string name="admin_invite_sent">دعوت همکاری (Write) به %1$s ارسال شد — باید از ایمیل گیت‌هاب قبول شود.</string>
     <string name="admin_invite_manual">دعوت خودکار ممکن نشد؛ لطفاً %1$s را دستی در Settings ← Collaborators ریپوی کاتالوگ دعوت کنید (نقش Write).</string>
+    <string name="admin_invite_pending">دعوت همکاری (Write) هنوز قبول نشده یا برای این حساب ارسال نشده است. بعد از قبول دعوت از ایمیل گیت‌هاب، دوباره تلاش کن.</string>
+    <string name="admin_check_failed_fmt">بررسی دسترسی ناموفق: %1$s</string>
     <string name="admin_registry_saving">در حال ذخیره در گیت‌هاب…</string>
     <string name="admin_registry_saved">تغییرات ادمین‌ها ذخیره و کامیت شد ✓</string>
     <string name="admin_registry_fail">ذخیره نشد: %1$s</string>

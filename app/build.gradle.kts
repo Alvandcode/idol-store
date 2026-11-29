@@ -10,8 +10,8 @@ android {
     compileSdk = 34
 
     // نسخه از تگ ریلیز تزریق می‌شود (APP_VERSION_NAME/CODE در CI)؛ پیش‌فرض برای بیلد محلی
-    val appVersionName = (project.findProperty("APP_VERSION_NAME") as String?) ?: "1.0.6"
-    val appVersionCode = (project.findProperty("APP_VERSION_CODE") as String?)?.toIntOrNull() ?: 10006
+    val appVersionName = (project.findProperty("APP_VERSION_NAME") as String?) ?: "1.0.25"
+    val appVersionCode = (project.findProperty("APP_VERSION_CODE") as String?)?.toIntOrNull() ?: 10025
 
     defaultConfig {
         applicationId = "com.idol.store"
