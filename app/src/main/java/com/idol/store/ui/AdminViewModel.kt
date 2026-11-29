@@ -15,6 +15,7 @@ import com.idol.store.data.AdminPermissions
 import com.idol.store.data.AdminRegistry
 import com.idol.store.data.AdminRegistryStore
 import com.idol.store.data.AuthManager
+import com.idol.store.data.ExchangeResult
 import com.idol.store.data.Catalog
 import com.idol.store.data.CatalogRepository
 import com.idol.store.data.GitHubService
@@ -275,6 +276,69 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         startApprovalPolling()
     }
 
+    // ---------- ورود آسان با گیت‌هاب (بدون توکن دستی) ----------
+    /** کد ۸ رقمی که ادمین در github.com/login/device وارد می‌کند */
+    var deviceUserCode by mutableStateOf<String?>(null)
+        private set
+    var deviceBusy by mutableStateOf(false)
+        private set
+    private var easyLoginCancelled = false
+
+    fun cancelEasyLogin() {
+        easyLoginCancelled = true
+        deviceUserCode = null
+        deviceBusy = false
+    }
+
+    /** ورود ادمین با همان device-flow عادی اپ — بدون ساخت توکن دستی */
+    fun startEasyLogin() {
+        if (deviceBusy) return
+        easyLoginCancelled = false
+        deviceBusy = true
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            try {
+                val start = AuthManager.startDeviceFlow()
+                deviceUserCode = start.userCode
+                var interval = start.interval.coerceAtLeast(3).toLong()
+                val deadline = System.currentTimeMillis() + 15 * 60 * 1000
+                while (System.currentTimeMillis() < deadline) {
+                    kotlinx.coroutines.delay(interval * 1000)
+                    if (easyLoginCancelled) return@launch
+                    when (val r = AuthManager.exchangeDeviceCode(BuildConfig.GITHUB_CLIENT_ID, start.deviceCode)) {
+                        is ExchangeResult.Success -> {
+                            deviceUserCode = null
+                            deviceBusy = false
+                            val login = try { AuthManager.validateToken(r.token).login } catch (_: Exception) { null }
+                            AuthManager.saveSession(ctx, r.token, login)
+                            message = ctx.getString(R.string.admin_easy_login_ok)
+                            reload()
+                            // اگر ادمین تایید نشده باشد: درخواست خودکارِ «[admin-access]» ارسال می‌شود
+                            kotlinx.coroutines.delay(2500)
+                            if (awaitingApproval && !requestSent) requestApproval()
+                            return@launch
+                        }
+                        is ExchangeResult.Pending -> Unit
+                        is ExchangeResult.SlowDown -> interval += 5
+                        is ExchangeResult.Error -> {
+                            deviceUserCode = null
+                            deviceBusy = false
+                            message = AppErrors.message(ctx, Exception(r.message.ifBlank { ctx.getString(com.idol.store.R.string.err_exchange_token) }))
+                            return@launch
+                        }
+                    }
+                }
+                deviceUserCode = null
+                deviceBusy = false
+                message = ctx.getString(com.idol.store.R.string.err_exchange_token)
+            } catch (e: Exception) {
+                deviceUserCode = null
+                deviceBusy = false
+                message = AppErrors.message(ctx, e)
+            }
+        }
+    }
+
     /** در انتظار تایید: هر ۱۵ ثانیه admins.json چک می‌شود؛ با تایید، پنل باز می‌شود */
     private fun startApprovalPolling() {
         if (approvalPolling) return
@@ -364,7 +428,16 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                 registry = updated
                 // اگر خود این دستگاه همان ادمین است، دسترسی‌اش را به‌روز کن
                 if (login?.equals(loginName, ignoreCase = true) == true) permissions = perms.toSet()
-                message = ctx.getString(R.string.admin_registry_saved)
+                // دعوت خودکار به همکاری — اگر توکن اجازه ندهد، پیام راهنما می‌آید (غیرفال)
+                val invited = runCatching {
+                    gh.inviteCollaborator(BuildConfig.CATALOG_REPO, loginName.trim(), token)
+                }.getOrDefault(false)
+                if (invited) {
+                    message = ctx.getString(R.string.admin_registry_saved) + "\n" +
+                        ctx.getString(R.string.admin_invite_sent, loginName.trim())
+                } else {
+                    message = ctx.getString(R.string.admin_invite_manual, loginName.trim())
+                }
             } catch (e: Exception) {
                 message = ctx.getString(R.string.admin_registry_fail, AppErrors.message(ctx, e))
             } finally {

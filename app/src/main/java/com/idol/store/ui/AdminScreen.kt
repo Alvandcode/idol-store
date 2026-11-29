@@ -220,6 +220,33 @@ private fun AdminDeniedView(vm: AdminViewModel, onBack: () -> Unit) {
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(12.dp))
+                // ورود آسان: بدون توکن دستی — device flow گیت‌هاب
+                if (vm.deviceUserCode == null) {
+                    Button(onClick = { vm.startEasyLogin() }, enabled = !vm.deviceBusy) {
+                        Text(stringResource(R.string.admin_easy_login))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                } else {
+                    Text(
+                        stringResource(R.string.admin_easy_code_fmt, vm.deviceUserCode!!),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        stringResource(R.string.admin_easy_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = {
+                        vm.cancelEasyLogin()
+                    }) { Text(stringResource(R.string.back)) }
+                    return@Column
+                }
+                Spacer(Modifier.height(8.dp))
                 OutlinedButton(onClick = onBack) { Text(stringResource(R.string.back)) }
             }
         }

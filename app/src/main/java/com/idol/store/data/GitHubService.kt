@@ -81,6 +81,18 @@ class GitHubService(private val tokenProvider: () -> String?) {
         return json.decodeFromString<com.idol.store.data.GhRepoInfo>(body)
     }
 
+    /**
+     * دعوت خودکار کاربر به همکاری (Write) روی ریپو — بخشی از فرایند اتوماتیک تایید ادمین.
+     * 201 = دعوت ارسال شد، 204 = قبلاً دسترسی دارد، خطا = باید مالک دستی دعوت کند.
+     */
+    suspend fun inviteCollaborator(repo: String, login: String, token: String): Boolean {
+        val payload = json.encodeToString(InvitePayload.serializer(), InvitePayload("push"))
+        val (code, _) = fetch(
+            "https://api.github.com/repos/$repo/collaborators/$login", token, method = "PUT", bodyJson = payload
+        )
+        return code == 201 || code == 204
+    }
+
     /** true = ستاره شد، false = ستاره برداشته شد */
     suspend fun setStarred(repo: String, starred: Boolean): Boolean {
         val code = if (starred) mutation("PUT", "https://api.github.com/user/starred/$repo")
@@ -114,6 +126,9 @@ class GitHubService(private val tokenProvider: () -> String?) {
 
         @Serializable
         private data class IssueRequest(val title: String, val body: String)
+
+        @Serializable
+        private data class InvitePayload(@SerialName("permission") val permission: String)
 
         /** ساخت issue برای درخواست ورود ادمین — مالک با اعلان ایمیلی گیت‌هاب خبردار می‌شود؛ شماره issue برمی‌گردد */
         suspend fun createIssue(repo: String, title: String, body: String, token: String): Pair<Boolean, Int> {

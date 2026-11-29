@@ -228,6 +228,12 @@
     <string name="admin_check_again">بررسی دوباره</string>
     <string name="admin_approval_open">باز کردن لینک تایید</string>
     <string name="admin_login_ok">ورود تایید شد ✓</string>
+    <string name="admin_easy_login">ورود آسان با گیت‌هاب (بدون توکن)</string>
+    <string name="admin_easy_code_fmt">کد شما: %1$s</string>
+    <string name="admin_easy_hint">این کد را در github.com/login/device وارد کنید. بعد از تایید، همه‌چیز خودکار انجام می‌شود.</string>
+    <string name="admin_easy_login_ok">ورود موفق!</string>
+    <string name="admin_invite_sent">دعوت همکاری (Write) به %1$s ارسال شد — باید از ایمیل گیت‌هاب قبول شود.</string>
+    <string name="admin_invite_manual">دعوت خودکار ممکن نشد؛ لطفاً %1$s را دستی در Settings ← Collaborators ریپوی کاتالوگ دعوت کنید (نقش Write).</string>
     <string name="admin_registry_saving">در حال ذخیره در گیت‌هاب…</string>
     <string name="admin_registry_saved">تغییرات ادمین‌ها ذخیره و کامیت شد ✓</string>
     <string name="admin_registry_fail">ذخیره نشد: %1$s</string>
