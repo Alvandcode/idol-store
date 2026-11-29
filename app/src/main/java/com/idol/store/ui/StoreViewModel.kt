@@ -1,6 +1,7 @@
 package com.idol.store.ui
 
 import android.app.Application
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.runtime.getValue
@@ -384,9 +385,19 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
         if (pkgSnapshotTick != installTick) {
             pkgSnapshotTick = installTick
             pkgSnapshot = try {
-                getApplication<Application>().packageManager
-                    .getInstalledPackages(0)
-                    .associate { it.packageName.lowercase() to it.versionName }
+                val pm = getApplication<Application>().packageManager
+                val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                pm.queryIntentActivities(launcherIntent, 0)
+                    .mapNotNull { it.activityInfo?.packageName }
+                    .distinct()
+                    .mapNotNull { packageName ->
+                        try {
+                            packageName.lowercase() to pm.getPackageInfo(packageName, 0).versionName
+                        } catch (_: PackageManager.NameNotFoundException) {
+                            null
+                        }
+                    }
+                    .toMap()
             } catch (_: Exception) {
                 emptyMap()
             }
@@ -397,7 +408,14 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     /** versionName نصب‌شده برای مقایسه دقیق با تگ ریلیز */
     fun installedVersionName(packageName: String?): String? {
         if (packageName.isNullOrBlank()) return null
-        return installedPackagesSnapshot()[packageName.lowercase()]
+        val exactName = packageName.trim()
+        return try {
+            getApplication<Application>().packageManager.getPackageInfo(exactName, 0).versionName
+        } catch (_: PackageManager.NameNotFoundException) {
+            installedPackagesSnapshot()[exactName.lowercase()]
+        } catch (_: Exception) {
+            installedPackagesSnapshot()[exactName.lowercase()]
+        }
     }
 
     /**
@@ -412,9 +430,9 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
         val candidates = listOfNotNull(
             InstalledPkgMap.get(getApplication(), app.id),
             app.packageName?.takeIf { it.isNotBlank() },
-            app.id.takeIf { it.isNotBlank() },
         ).filter { it.isNotBlank() }.distinct()
         candidates.forEach { pkg ->
+            installedVersionName(pkg)?.let { return it }
             map[pkg.lowercase()]?.let { return it }
         }
         return null
