@@ -276,6 +276,8 @@
     <string name="form_description_en">توضیحات (انگلیسی)</string>
     <string name="form_icon_url">آدرس آیکون (URL)</string>
     <string name="form_package">نام پکیج (برای تشخیص نصب)</string>
+    <string name="form_package_hint">نام دقیق applicationId اندروید، مانند com.example.app؛ شناسه داخلی کاتالوگ یا نام ریپو نیست.</string>
+    <string name="form_err_package">نام پکیج معتبر اندروید الزامی است؛ آن را از applicationId پروژه یا APK وارد کنید.</string>
     <string name="form_github">ریپو/صفحه ریلیز گیت‌هاب</string>
     <string name="form_website">وب‌سایت سازنده (اختیاری)</string>
     <string name="form_email">ایمیل سازنده (اختیاری)</string>
