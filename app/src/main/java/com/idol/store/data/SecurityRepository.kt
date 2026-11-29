@@ -102,7 +102,8 @@ val SecurityResult.scannedTag: String?
 
 /** وضعیت گزارش؛ این مقدار نتیجه ارزیابی است، نه مجوز یا منع نصب. */
 fun SecurityResult.gateStatusFor(tag: String?): SecurityGateStatus {
-    if (scannedTag != null && tag != null && scannedTag != tag) {
+    // گزارش بدون تگ نسخه یا مربوط به نسخه دیگر، برای این APK معتبر نیست.
+    if (scannedTag.isNullOrBlank() || tag.isNullOrBlank() || scannedTag != tag) {
         return SecurityGateStatus.NOT_SCANNED
     }
 
