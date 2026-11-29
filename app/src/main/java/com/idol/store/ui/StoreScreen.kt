@@ -214,17 +214,24 @@ private fun IdolBottomBar(
                 .background(MaterialTheme.colorScheme.surface)
                 .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), CircleShape),
         ) {
-            // نشانگر لیکوئیدی گرادیان برند (offset مطلق — خودش آینه نمی‌شود)
-            Box(
-                Modifier
-                    .offset { androidx.compose.ui.unit.IntOffset(indicatorX.roundToPx(), 0) }
-                    .padding(7.dp)
-                    .width((itemWidth - 14.dp) * indicatorStretch)
-                    .height(barHeight - 14.dp)
-                    .clip(CircleShape)
-                    // گرادیان روشن تا جوهر تیره روی همه‌ی نقاط ≥4.5:1 کنتراست بگیرد
-                    .background(NavIndicatorGradient),
-            )
+            // نشانگر لیکوئیدی — داخل کانتینر LTR قرار می‌گیرد تا نقطه‌ی شروع و offset آن
+            // مستقل از جهت متن باشد (در RTL هم Base راست و offset آینه می‌شود)؛
+            // اندیس نشانگر از قبل برای RTL آینه شده است.
+            androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Box(Modifier.fillMaxSize()) {
+                    Box(
+                        Modifier
+                            .align(Alignment.TopStart)
+                            .offset { androidx.compose.ui.unit.IntOffset(indicatorX.roundToPx(), 0) }
+                            .padding(7.dp)
+                            .width((itemWidth - 14.dp) * indicatorStretch)
+                            .height(barHeight - 14.dp)
+                            .clip(CircleShape)
+                            // گرادیان روشن تا جوهر تیره روی همه‌ی نقاط ≥4.5:1 کنتراست بگیرد
+                            .background(NavIndicatorGradient),
+                    )
+                }
+            }
 
             Row(Modifier.fillMaxSize()) {
                 items.forEachIndexed { i, (icon, label) ->
