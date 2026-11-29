@@ -8,13 +8,13 @@ import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-/** گزارش کامل امنیتی منتشرشده در ریپوی کاتالوگ (Idol Security Scanner v2) */
+/** گزارش کامل امنیتی منتشرشده در ریپوی کاتالوگ (Idol Security Scanner schema v3). */
 @Serializable
 data class SecurityReport(
     val results: List<SecurityResult> = emptyList(),
 )
 
-/** نتیجه اسکن یک اپ — فیلدهای سازگار v1 + فیلدهای جدید v2 */
+/** نتیجه اسکن یک اپ — فیلدهای legacy و فیلدهای trust/coverage در schema v3. */
 @Serializable
 data class SecurityResult(
     val id: String,
@@ -23,12 +23,27 @@ data class SecurityResult(
     @SerialName("release_version") val releaseVersion: String? = null,
     val release: SecurityReleaseRef? = null,
     @SerialName("overall_status") val overallStatus: String? = null,
+    @SerialName("trust_percent") val trustPercent: Int? = null,
+    @SerialName("assessment_coverage_percent") val assessmentCoveragePercent: Int? = null,
+    @SerialName("trust_model") val trustModel: String? = null,
+    @SerialName("trust_findings") val trustFindings: List<SecurityFinding> = emptyList(),
+    @SerialName("coverage_gaps") val coverageGaps: List<String> = emptyList(),
     @SerialName("risk_level") val riskLevel: String? = null,
     @SerialName("scan_timestamp") val scanTimestamp: String? = null,
     @SerialName("source_scan") val sourceScan: SecuritySourceScan? = null,
     @SerialName("scanned_assets") val scannedAssets: List<SecurityAsset> = emptyList(),
     val assets: List<SecurityAsset> = emptyList(),
     @SerialName("scan_errors") val scanErrors: List<kotlinx.serialization.json.JsonElement> = emptyList(),
+)
+
+/** یافته وزن‌دار مدل اعتماد در schema v3. */
+@Serializable
+data class SecurityFinding(
+    val engine: String? = null,
+    val severity: String? = null,
+    val penalty: Int? = null,
+    val description: String? = null,
+    val location: String? = null,
 )
 
 /** وضعیت هر موتور اسکن در گزارش */
@@ -77,22 +92,36 @@ data class SecurityAsset(
 )
 
 /** وضعیت نهایی گیت امنیتی برای نمایش در UI */
-enum class SecurityGateStatus { LOADING, SAFE, WARNING, INCOMPLETE, NOT_SCANNED, DANGEROUS }
+enum class SecurityGateStatus { LOADING, ASSESSED, WARNING, INCOMPLETE, NOT_SCANNED, DANGEROUS }
 
 /** نسخه بررسی‌شده در گزارش — یا از فیلد v1 یا v2 */
 val SecurityResult.scannedTag: String?
     get() = release?.tag ?: releaseVersion
 
-/** گیت امنیتی: هر دانلود باید از این گیت عبور کند */
-fun SecurityResult.gateStatusFor(tag: String?): SecurityGateStatus = when {
-    // گزارش متعلق به نسخه دیگری است → برای این نسخه معتبر نیست
-    scannedTag != null && tag != null && scannedTag != tag -> SecurityGateStatus.NOT_SCANNED
-    status == "dangerous" || overallStatus == "DANGEROUS" -> SecurityGateStatus.DANGEROUS
-    status == "warning" || overallStatus == "WARNING" || overallStatus == "LOW_RISK" -> SecurityGateStatus.WARNING
-    status == "incomplete" || overallStatus == "INCOMPLETE" -> SecurityGateStatus.INCOMPLETE
-    status == "scan_error" || overallStatus == "SCAN_ERROR" -> SecurityGateStatus.INCOMPLETE
-    status == "no_detection" || overallStatus == "SAFE" -> SecurityGateStatus.SAFE
-    else -> SecurityGateStatus.NOT_SCANNED
+/** وضعیت گزارش؛ این مقدار نتیجه ارزیابی است، نه مجوز یا منع نصب. */
+fun SecurityResult.gateStatusFor(tag: String?): SecurityGateStatus {
+    if (scannedTag != null && tag != null && scannedTag != tag) {
+        return SecurityGateStatus.NOT_SCANNED
+    }
+
+    // در schema v3 وضعیت فرایند بر alias قدیمی اولویت دارد.
+    return when (overallStatus?.uppercase()) {
+        "INCOMPLETE" -> SecurityGateStatus.INCOMPLETE
+        "NOT_SCANNED" -> SecurityGateStatus.NOT_SCANNED
+        "SCAN_ERROR" -> SecurityGateStatus.INCOMPLETE
+        "ASSESSED" -> when {
+            trustFindings.isNotEmpty() || status == "warning" -> SecurityGateStatus.WARNING
+            else -> SecurityGateStatus.ASSESSED
+        }
+        else -> when (status.lowercase()) {
+            "dangerous" -> SecurityGateStatus.DANGEROUS
+            "warning" -> SecurityGateStatus.WARNING
+            "incomplete", "scan_error" -> SecurityGateStatus.INCOMPLETE
+            "no_detection" -> SecurityGateStatus.ASSESSED
+            "not_scanned" -> SecurityGateStatus.NOT_SCANNED
+            else -> SecurityGateStatus.NOT_SCANNED
+        }
+    }
 }
 
 /**
