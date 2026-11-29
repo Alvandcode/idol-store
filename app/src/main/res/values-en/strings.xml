@@ -94,12 +94,12 @@
     <string name="security_gate_hint">Every file is scanned automatically before being listed; review the result before downloading</string>
     <string name="security_scanning">Fetching scan result…</string>
     <string name="security_scanning_sub">The scan report is being downloaded; please wait a moment</string>
-    <string name="sec_status_safe">No threats detected</string>
-    <string name="sec_status_safe_sub">All scanners ran and found nothing suspicious. This is not an absolute guarantee, but no warnings were recorded.</string>
+    <string name="sec_status_assessed">Assessment completed</string>
+    <string name="sec_status_assessed_sub">Available checks completed. The trust score is an evidence-weighted heuristic, not a guarantee of safety or a statistical probability.</string>
     <string name="sec_status_warning">Needs review</string>
-    <string name="sec_negative">Negative</string>
-    <string name="sec_positive">Positive</string>
-    <string name="sec_score_plus_fmt">+%1$d%%</string>
+    <string name="sec_negative">Gap to 100</string>
+    <string name="sec_positive">Trust score</string>
+    <string name="sec_score_plus_fmt">%1$d%%</string>
     <string name="sec_score_fmt">Scan score: %1$d%%</string>
     <string name="sec_counts_fmt">Clean: %1$d · Negative: %2$d</string>
     <string name="sec_status_warning_sub">Warnings were recorded during the scan. Proceed with caution and review the app permissions after installing.</string>
@@ -107,8 +107,8 @@
     <string name="sec_status_incomplete_sub">Some scanners failed (details below). This means no threat was found, but not everything was checked; the decision is yours.</string>
     <string name="sec_status_not_scanned">No scan report available</string>
     <string name="sec_status_not_scanned_sub">No scan has been published for this release yet, or the report is unavailable. The file is unverified.</string>
-    <string name="sec_status_dangerous">⛔ Definite threat detected</string>
-    <string name="sec_status_dangerous_sub">The scan found clear malware indicators for this release. Download was blocked.</string>
+    <string name="sec_status_dangerous">High-severity indicators found</string>
+    <string name="sec_status_dangerous_sub">The report contains high-severity evidence. This warning alone does not block installation; review the details and decide.</string>
     <string name="sec_confirm_btn">Download anyway</string>
     <string name="sec_cancel_btn">Cancel</string>
     <string name="sec_close_btn">Close</string>
@@ -278,4 +278,7 @@
     <string name="notif_text_fmt">Version %1$s is out — tap to view &amp; install</string>
     <string name="notif_bigtext_fmt">“%1$s” was updated. Version %2$s is out — tap to view changes and install.</string>
     <string name="notif_permission_denied">Grant the notification permission in settings to receive updates</string>
+    <string name="sec_trust_percent_fmt">Trust score: %1$d / 100</string>
+    <string name="sec_coverage_percent_fmt">Assessment coverage: %1$d%%</string>
+    <string name="sec_coverage_gaps_fmt">Uncompleted checks: %1$d</string>
 </resources>
