@@ -283,7 +283,7 @@ fun AppDetailScreen(vm: StoreViewModel, app: StoreApp, onBack: () -> Unit) {
                     Spacer(Modifier.height(14.dp))
 
                     // وضعیت اسکن امنیتی این نسخه — قبل از دانلود دیده می‌شود
-                    SecurityStatusCard(vm = vm, appId = app.id, tag = latest.tagName)
+                    SecurityStatusCard(vm = vm, appId = app.id, tag = latest.tagName, assetName = s.universalApk.name)
 
                     Spacer(Modifier.height(14.dp))
 
