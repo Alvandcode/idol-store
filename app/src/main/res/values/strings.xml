@@ -95,11 +95,11 @@
     <string name="security_gate_hint">هر فایل در استور قبل از انتشار به‌صورت خودکار اسکن می‌شود؛ قبل از دانلود، نتیجه را ببین و تصمیم بگیر</string>
     <string name="security_scanning">در حال بررسی نتیجه اسکن…</string>
     <string name="security_scanning_sub">گزارش اسکن در حال دریافت است؛ چند لحظه صبر کن</string>
-    <string name="sec_status_safe">تهدیدی شناسایی نشد</string>
-    <string name="sec_status_safe_sub">اسکن‌رها اجرا شدند و مورد مشکوکی پیدا نشد. این نتیجه ضمانت مطلق سلامت نیست، ولی هیچ هشداری ثبت نشده است.</string>
+    <string name="sec_status_assessed">ارزیابی کامل شد</string>
+    <string name="sec_status_assessed_sub">بررسی‌های قابل‌اجرا تکمیل شدند. امتیاز اعتماد یک شاخص ابتکاری مبتنی بر شواهد است، نه تضمین سلامت یا احتمال آماری.</string>
     <string name="sec_status_warning">نیازمند بازبینی</string>
-    <string name="sec_negative">منفی</string>
-    <string name="sec_positive">مثبت</string>
+    <string name="sec_negative">کسر امتیاز</string>
+    <string name="sec_positive">امتیاز اعتماد</string>
     <string name="sec_score_plus_fmt">+%1$d%%</string>
     <string name="sec_score_fmt">امتیاز اسکن: %1$d%%</string>
     <string name="sec_counts_fmt">پاک: %1$d · منفی: %2$d</string>
@@ -108,8 +108,8 @@
     <string name="sec_status_incomplete_sub">بعضی اسکن‌رها خطا خوردند (جزئیات پایین). این یعنی تهدیدی پیدا نشده ولی هنوز همه‌چیز بررسی نشده؛ تصمیم با توست.</string>
     <string name="sec_status_not_scanned">گزارش اسکن موجود نیست</string>
     <string name="sec_status_not_scanned_sub">هنوز اسکنی برای این نسخه منتشر نشده یا گزارش در دسترس نیست. سلامت فایل تأیید نشده است.</string>
-    <string name="sec_status_dangerous">⛔ تهدید قطعی شناسایی شد</string>
-    <string name="sec_status_dangerous_sub">اسکن این نسخه نشانه‌های قطعی بدافزار یافت. دانلود مسدود شد.</string>
+    <string name="sec_status_dangerous">شاخص‌های تهدید جدی شناسایی شد</string>
+    <string name="sec_status_dangerous_sub">گزارش شواهدی با شدت بالا ثبت کرده است. این هشدار به‌تنهایی نصب را مسدود نمی‌کند؛ جزئیات را بررسی کن و تصمیم بگیر.</string>
     <string name="sec_confirm_btn">دانلود می‌کنم</string>
     <string name="sec_cancel_btn">بی‌خیال</string>
     <string name="sec_close_btn">بستن</string>
@@ -304,4 +304,7 @@
     <string name="notif_text_fmt">نسخه %1$s منتشر شد — برای دیدن و نصب بزنید</string>
     <string name="notif_bigtext_fmt">«%1$s» بروزرسانی شد. نسخه %2$s منتشر شد — برای دیدن تغییرات و نصب بزنید.</string>
     <string name="notif_permission_denied">برای دریافت اعلان، مجوز نوتیفیکیشن را در تنظیمات بدهید</string>
+    <string name="sec_trust_percent_fmt">امتیاز اعتماد: %1$d از ۱۰۰</string>
+    <string name="sec_coverage_percent_fmt">پوشش ارزیابی: %1$d%%</string>
+    <string name="sec_coverage_gaps_fmt">موارد بررسی‌نشده: %1$d</string>
 </resources>
