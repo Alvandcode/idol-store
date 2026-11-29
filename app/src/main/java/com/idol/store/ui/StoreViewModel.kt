@@ -295,43 +295,46 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     private val _securityGate = MutableStateFlow<SecurityGateRequest?>(null)
     val securityGate: StateFlow<SecurityGateRequest?> = _securityGate.asStateFlow()
 
-    /** لود یک‌باره گزارش اسکن (در باز شدن صفحه اپ و شروع دانلود) */
+    /** کنترل نسل درخواست‌ها تا پاسخ قدیمی نتواند گزارش تازه‌تر را بازنویسی کند. */
+    private var securityLoadGeneration = 0
+    private var securityLoaded = false
+
+    /** دریافت گزارش آخرین اسکن منتشرشده؛ این عملیات گزارش را می‌خواند و اسکن زنده اجرا نمی‌کند. */
     fun ensureSecurityLoaded() {
-        if (_securityLoading.value || _security.value.isNotEmpty()) return
+        if (_securityLoading.value || securityLoaded) return
+        loadSecurityReport(force = false)
+    }
+
+    private fun loadSecurityReport(force: Boolean) {
+        if (!force && (_securityLoading.value || securityLoaded)) return
+        val generation = ++securityLoadGeneration
         _securityLoading.value = true
         viewModelScope.launch {
             try {
-                _security.value = SecurityRepository.load().associateBy { it.id }
-            } catch (_: Exception) {
+                val results = SecurityRepository.load()
+                if (generation == securityLoadGeneration) {
+                    _security.value = results.associateBy { it.id }
+                    securityLoaded = true
+                }
             } finally {
-                _securityLoading.value = false
+                if (generation == securityLoadGeneration) _securityLoading.value = false
             }
         }
     }
 
-    /** به‌جای دانلود مستقیم: اول گیت امنیتی باز می‌شود */
+    /** ابتدا آخرین گزارش سرور دریافت می‌شود؛ تا پایان دریافت، دانلود قابل تأیید نیست. */
     fun requestDownload(app: StoreApp, tag: String, asset: GhAsset) {
-        ensureSecurityLoaded()
-        val report = _security.value[app.id]?.takeIf {
-            it.scannedTag == null || it.scannedTag == tag
-        }
-        val expectedSha256 = report?.scannedAssets
-            ?.firstOrNull {
-                it.name.equals(asset.name, ignoreCase = true) && it.integrityVerified == true
-            }
-            ?.sha256
-            ?.takeIf { it.matches(Regex("(?i)[0-9a-f]{64}")) }
-        _securityGate.value = SecurityGateRequest(app, tag, asset, expectedSha256)
+        _securityGate.value = SecurityGateRequest(app, tag, asset)
+        loadSecurityReport(force = true)
     }
 
-    /** تایید کاربر پس از دیدن نتیجه اسکن → دانلود */
+    /** تأیید صریح کاربر پس از نمایش نتیجه (یا اعلام نبود گزارش) → دانلود */
     fun confirmGateDownload() {
+        if (_securityLoading.value) return
         val g = _securityGate.value ?: return
         _securityGate.value = null
-        // گزارش ممکن است بعد از باز شدن دیالوگ دریافت شده باشد؛ هش را در لحظه تأیید دوباره می‌خوانیم.
-        val report = _security.value[g.app.id]?.takeIf {
-            it.scannedTag == null || it.scannedTag == g.tag
-        }
+        // هش فقط وقتی پذیرفته می‌شود که گزارش دقیقاً متعلق به همین نسخه باشد.
+        val report = _security.value[g.app.id]?.takeIf { it.scannedTag == g.tag }
         val expectedSha256 = report?.scannedAssets
             ?.firstOrNull {
                 it.name.equals(g.asset.name, ignoreCase = true) && it.integrityVerified == true
