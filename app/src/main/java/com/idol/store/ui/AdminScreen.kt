@@ -868,7 +868,7 @@ private fun AppForm(vm: AdminViewModel) {
                     when {
                         id.isBlank() -> formError = context.getString(R.string.form_err_id)
                         name.isBlank() -> formError = context.getString(R.string.form_err_name)
-                        !packageName.trim().matches(Regex("^[A-Za-z][A-Za-z0-9_]*(\\\\.[A-Za-z][A-Za-z0-9_]*)+$")) ->
+                        !packageName.trim().matches(Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$")) ->
                             formError = context.getString(R.string.form_err_package)
                         GitHubService.repoFromUrl(github) == null ->
                             formError = context.getString(R.string.form_err_github)
