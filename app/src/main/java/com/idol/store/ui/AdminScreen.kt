@@ -824,7 +824,7 @@ private fun AppForm(vm: AdminViewModel) {
             modifier = Modifier.fillMaxWidth(),
         )
         AdminTextField(stringResource(R.string.form_icon_url), iconUrl) { iconUrl = it }
-        AdminTextField(stringResource(R.string.form_package) + " *", packageName) { packageName = it.trim() }
+        AdminTextField(stringResource(R.string.form_package), packageName) { packageName = it.trim() }
         Text(stringResource(R.string.form_package_hint), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         AdminTextField(stringResource(R.string.form_github) + " *", github) { github = it }
         AdminTextField(stringResource(R.string.form_website), website) { website = it }
@@ -845,7 +845,7 @@ private fun AppForm(vm: AdminViewModel) {
                     when {
                         id.isBlank() -> formError = context.getString(R.string.form_err_id)
                         name.isBlank() -> formError = context.getString(R.string.form_err_name)
-                        !packageName.trim().matches(Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$")) ->
+                        packageName.isNotBlank() && !packageName.trim().matches(Regex("^[A-Za-z][A-Za-z0-9_]*([.][A-Za-z][A-Za-z0-9_]*)+$")) ->
                             formError = context.getString(R.string.form_err_package)
                         GitHubService.repoFromUrl(github) == null ->
                             formError = context.getString(R.string.form_err_github)
@@ -860,7 +860,7 @@ private fun AppForm(vm: AdminViewModel) {
                                     description = description.trim().ifBlank { null },
                                     descriptionEn = descriptionEn.trim().ifBlank { null },
                                     iconUrl = iconUrl.trim().ifBlank { null },
-                                    packageName = packageName.trim(),
+                                    packageName = packageName.trim().ifBlank { null },
                                     github = GitHubService.repoFromUrl(github.trim())!!,
                                     website = website.trim().ifBlank { null },
                                     email = email.trim().ifBlank { null },
