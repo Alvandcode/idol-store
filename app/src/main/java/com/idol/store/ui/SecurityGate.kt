@@ -259,6 +259,18 @@ fun SecurityGateSheet(vm: StoreViewModel) {
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.sec_cancel_btn)) }
                     }
+                    SecurityGateStatus.NOT_SCANNED -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = { vm.refreshSecurityReport() },
+                                modifier = Modifier.weight(1f),
+                            ) { Text(stringResource(R.string.sec_retry_report_btn)) }
+                            OutlinedButton(
+                                onClick = { vm.cancelGate() },
+                                modifier = Modifier.weight(1f),
+                            ) { Text(stringResource(R.string.sec_cancel_btn)) }
+                        }
+                    }
                     else -> {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
@@ -270,7 +282,6 @@ fun SecurityGateSheet(vm: StoreViewModel) {
                                     SecurityGateStatus.WARNING,
                                     SecurityGateStatus.INCOMPLETE,
                                     SecurityGateStatus.DANGEROUS -> R.string.sec_confirm_warning_btn
-                                    SecurityGateStatus.NOT_SCANNED -> R.string.sec_confirm_unscanned_btn
                                     else -> R.string.sec_confirm_btn
                                 }
                                 Text(stringResource(confirmLabel))
