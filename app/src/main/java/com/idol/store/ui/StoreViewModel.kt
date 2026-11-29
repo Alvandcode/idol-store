@@ -424,6 +424,7 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
             app.packageName?.takeIf { it.isNotBlank() },
         ).filter { it.isNotBlank() }.distinct()
         candidates.forEach { pkg ->
+            installedVersionName(pkg)?.let { return it }
             map[pkg.lowercase()]?.let { return it }
         }
         return null
