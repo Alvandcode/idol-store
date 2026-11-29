@@ -24,6 +24,7 @@ import com.idol.store.data.Installer
 import com.idol.store.data.SecurityGateStatus
 import com.idol.store.data.SecurityRepository
 import com.idol.store.data.SecurityResult
+import com.idol.store.data.scannedTag
 import com.idol.store.data.StoreErrorKind
 import com.idol.store.data.StoreException
 import com.idol.store.data.StoreApp
