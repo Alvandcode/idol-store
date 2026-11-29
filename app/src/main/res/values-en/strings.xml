@@ -53,6 +53,8 @@
     <string name="detail_delete_title">Delete project</string>
     <string name="detail_delete_confirm_fmt">Remove “%1$s” from the store? This commits directly to GitHub.</string>
     <string name="detail_delete_yes">Yes, delete</string>
+    <string name="detail_skipped_release_title">Newer version unavailable</string>
+    <string name="detail_skipped_release_fmt">Version %1$s is newer than %2$s, but it could not be offered because the release is missing an APK or is incomplete. Enable notifications to be notified as soon as the file is published so you can install it.</string>
     <string name="popular_section">Most popular</string>
     <string name="recent_updates">Recent updates</string>
     <string name="other_apps">Other apps</string>

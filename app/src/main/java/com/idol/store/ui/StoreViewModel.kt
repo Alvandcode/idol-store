@@ -59,6 +59,8 @@ sealed interface AppContentState {
         val starred: Boolean?,
         /** توضیحات/وب‌سایت ریپو از گیت‌هاب (برای صفحه اختصاصی) */
         val repoInfo: com.idol.store.data.GhRepoInfo? = null,
+        /** تگِ ریلیزِ جدیدتر که APK قابل ارائه نداشت و رد شد (اگر رخ داده باشد) */
+        val skippedTag: String? = null,
     ) : AppContentState
 
     data class Error(val message: String) : AppContentState
@@ -224,9 +226,21 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
                         ?: throw StoreException(StoreErrorKind.INVALID_REPO_URL, app.github)
                     val releases = gh.stableReleases(repo)
                     if (releases.isEmpty()) throw StoreException(StoreErrorKind.NO_STABLE_RELEASE)
-                    val latest = releases.first()
-                    val apk = GitHubService.pickUniversalApk(latest.assets)
-                        ?: throw StoreException(StoreErrorKind.NO_UNIVERSAL_APK)
+                    // به‌جای خطا: جدیدترین ریلیزی که APK یونیورسال دارد را نشان بده —
+                    // ریلیز جدیدترِ ناقص فقط به‌صورت اعلان بالای صفحه گزارش می‌شود
+                    var latest: GhRelease? = null
+                    var apk: GhAsset? = null
+                    for (r in releases) {
+                        val a = GitHubService.pickUniversalApk(r.assets)
+                        if (a != null) {
+                            latest = r
+                            apk = a
+                            break
+                        }
+                    }
+                    val usable = apk != null && latest != null
+                    if (!usable) throw StoreException(StoreErrorKind.NO_UNIVERSAL_APK)
+                    val skippedTag = releases.first().tagName.takeIf { it != latest!!.tagName }
                     // ستاره و اطلاعات ریپو به‌موازات هم گرفته می‌شوند — نه پشت‌سرهم
                     val scope: Pair<Boolean?, com.idol.store.data.GhRepoInfo?> = coroutineScope {
                         val starredD = async { try { gh.isStarred(repo) } catch (_: Exception) { null } }
@@ -234,7 +248,7 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
                         Pair(starredD.await(), infoD.await())
                     }
                     _content.update {
-                        it + (app.id to AppContentState.Ready(repo, releases, apk, scope.first, scope.second))
+                        it + (app.id to AppContentState.Ready(repo, releases, apk!!, scope.first, scope.second, skippedTag))
                     }
                 } catch (e: Exception) {
                     _content.update {

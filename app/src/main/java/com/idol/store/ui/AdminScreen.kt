@@ -253,6 +253,21 @@ private fun OwnerAdminsSection(vm: AdminViewModel) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
+        // نتیجه ذخیره رجیستری — بدون این، خطاها دیده نمی‌شد
+        if (vm.registrySaving) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    stringResource(R.string.admin_registry_saving),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        vm.message?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
         // ادمین‌های فعلی + دسترسی‌هایشان
         vm.registry?.admins?.forEach { entry ->
             Row(verticalAlignment = Alignment.CenterVertically) {

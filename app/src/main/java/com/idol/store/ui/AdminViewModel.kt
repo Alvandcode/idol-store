@@ -116,7 +116,7 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                 } catch (_: Exception) {
                     null // ریپو هنوز ریلیز ندارد؛ بقیه اطلاعات را می‌گیریم
                 }
-                // تشخیص خودکار: پروژه بدون APK یونیورسال → اخطار و اضافه نشدن
+                // تشخیص خودکار: پروژه بدون هیچ APK یونیورسال قابل ارائه → اخطار و اضافه نشدن
                 val universalApk = latest?.assets?.let { GitHubService.pickUniversalApk(it) }
                 if (universalApk == null) {
                     fetchError = ctx.getString(R.string.form_err_no_apk)
@@ -336,7 +336,12 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
     /** افزودن ادمین با دسترسی‌های دلخواه (فقط مالک) — کامیت فوری admins.json */
     fun addAdmin(loginName: String, perms: List<String>) {
         val ctx = getApplication<Application>()
-        if (!isOwner || registrySaving || loginName.isBlank()) return
+        if (!isOwner || registrySaving || loginName.isBlank()) {
+            // گارد بدون پیام = «هیچ کاری نمی‌کند» برای کاربر؛ حالا صریح اعلام می‌شود
+            if (!isOwner) message = ctx.getString(R.string.admin_no_access)
+            else if (loginName.isBlank()) message = ctx.getString(R.string.admin_add_login)
+            return
+        }
         registrySaving = true
         viewModelScope.launch {
             try {
@@ -370,7 +375,11 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
 
     /** حذف ادمین (فقط مالک) */
     fun removeAdmin(loginName: String) {
-        if (!isOwner || registrySaving) return
+        val ctx0 = getApplication<Application>()
+        if (!isOwner || registrySaving) {
+            if (!isOwner) message = ctx0.getString(R.string.admin_no_access)
+            return
+        }
         val ctx = getApplication<Application>()
         registrySaving = true
         viewModelScope.launch {

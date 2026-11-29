@@ -87,6 +87,7 @@ fun AppDetailScreen(vm: StoreViewModel, app: StoreApp, onBack: () -> Unit) {
     val contentMap by vm.content.collectAsState()
     val state = contentMap[app.id] ?: AppContentState.Loading
     var showDeleteConfirm by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val readySkippedTag = (state as? AppContentState.Ready)?.skippedTag
 
     // تأیید حذف پروژه از کاتالوگ (سازنده از هر صفحه‌ای)
     if (showDeleteConfirm) {
@@ -285,6 +286,36 @@ fun AppDetailScreen(vm: StoreViewModel, app: StoreApp, onBack: () -> Unit) {
                     SecurityStatusCard(vm = vm, appId = app.id, tag = latest.tagName)
 
                     Spacer(Modifier.height(14.dp))
+
+                    // نسخه جدیدتر ناقص (بدون APK) رد شده — آخرین نسخه قابل ارائه نمایش داده می‌شود
+                    if (readySkippedTag != null) {
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                            ),
+                        ) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text(
+                                    stringResource(R.string.detail_skipped_release_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    stringResource(R.string.detail_skipped_release_fmt, readySkippedTag, latest.tagName),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                // همین اعلان به‌روزرسانی این اپ: با انتشار فایل، کاربر خبر می‌گیرد
+                                NotificationToggle(
+                                    appId = app.id,
+                                    latestTag = readySkippedTag,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                    }
 
                     // اعلان بروزرسانی این اپ
                     NotificationToggle(

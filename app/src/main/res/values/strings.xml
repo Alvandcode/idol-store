@@ -54,6 +54,8 @@
     <string name="detail_delete_title">حذف پروژه</string>
     <string name="detail_delete_confirm_fmt">«%1$s» از استور حذف شود؟ این تغییر مستقیم در گیت‌هاب ثبت می‌شود.</string>
     <string name="detail_delete_yes">بله، حذف کن</string>
+    <string name="detail_skipped_release_title">نسخهٔ جدیدتر قابل ارائه نیست</string>
+    <string name="detail_skipped_release_fmt">نسخهٔ %1$s از %2$s جدیدتر است، اما به‌دلیل نداشتن فایل APK یا ناقص بودن ریلیز قابل ارائه نبود. با فعال‌سازی اعلان، به محض منتشر شدن فایل خبر می‌گیرید و می‌توانید نصب کنید.</string>
     <string name="popular_section">محبوب‌ترین‌ها</string>
     <string name="recent_updates">بروزرسانی‌های اخیر</string>
     <string name="other_apps">سایر برنامه‌ها</string>
@@ -226,6 +228,7 @@
     <string name="admin_check_again">بررسی دوباره</string>
     <string name="admin_approval_open">باز کردن لینک تایید</string>
     <string name="admin_login_ok">ورود تایید شد ✓</string>
+    <string name="admin_registry_saving">در حال ذخیره در گیت‌هاب…</string>
     <string name="admin_registry_saved">تغییرات ادمین‌ها ذخیره و کامیت شد ✓</string>
     <string name="admin_registry_fail">ذخیره نشد: %1$s</string>
     <string name="admin_owner_section">مدیریت ادمین‌ها (فقط سازنده)</string>
