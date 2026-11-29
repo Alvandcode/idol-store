@@ -284,7 +284,7 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    // ---------- گیت امنیتی: اسکن خودکار قبل از هر دانلود/نصب ----------
+    // ---------- گیت امنیتی: دریافت گزارش و تأیید کاربر پیش از دانلود ----------
 
     private val _security = MutableStateFlow<Map<String, SecurityResult>>(emptyMap())
     val securityStates: StateFlow<Map<String, SecurityResult>> = _security.asStateFlow()
@@ -339,7 +339,7 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
         if (_securityLoading.value) return
         val g = _securityGate.value ?: return
         val report = _security.value[g.app.id]?.takeIf { it.scannedTag == g.tag } ?: return
-        if (report.gateStatusFor(g.tag) == SecurityGateStatus.NOT_SCANNED) return
+        if (report.gateStatusFor(g.tag, g.asset.name) == SecurityGateStatus.NOT_SCANNED) return
 
         _securityGate.value = null
         val expectedSha256 = report.scannedAssets
