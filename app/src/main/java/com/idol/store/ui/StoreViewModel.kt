@@ -224,23 +224,18 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
                 try {
                     val repo = GitHubService.repoFromUrl(app.github)
                         ?: throw StoreException(StoreErrorKind.INVALID_REPO_URL, app.github)
-                    val releases = gh.stableReleases(repo)
-                    if (releases.isEmpty()) throw StoreException(StoreErrorKind.NO_STABLE_RELEASE)
-                    // به‌جای خطا: جدیدترین ریلیزی که APK یونیورسال دارد را نشان بده —
-                    // ریلیز جدیدترِ ناقص فقط به‌صورت اعلان بالای صفحه گزارش می‌شود
-                    var latest: GhRelease? = null
-                    var apk: GhAsset? = null
-                    for (r in releases) {
-                        val a = GitHubService.pickUniversalApk(r.assets)
-                        if (a != null) {
-                            latest = r
-                            apk = a
-                            break
-                        }
+                    val allReleases = gh.stableReleases(repo)
+                    if (allReleases.isEmpty()) throw StoreException(StoreErrorKind.NO_STABLE_RELEASE)
+                    // ریلیزهایی که APK قابل نصب روی معماری این دستگاه ندارند، کنار گذاشته می‌شوند
+                    val releases = allReleases.filter {
+                        GitHubService.pickCompatibleApk(it.assets) != null
                     }
-                    val usable = apk != null && latest != null
-                    if (!usable) throw StoreException(StoreErrorKind.NO_UNIVERSAL_APK)
-                    val skippedTag = releases.first().tagName.takeIf { it != latest!!.tagName }
+                    // به‌جای خطا: جدیدترین ریلیزِ دارای APK سازگار نشان داده می‌شود —
+                    // ریلیز جدیدترِ ناقص فقط به‌صورت اعلان بالای صفحه گزارش می‌شود
+                    var latest: GhRelease? = releases.firstOrNull()
+                    var apk: GhAsset? = latest?.let { GitHubService.pickCompatibleApk(it.assets) }
+                    val skippedTag = allReleases.first().tagName.takeIf { it != latest?.tagName }
+                    if (apk == null || latest == null) throw StoreException(StoreErrorKind.NO_UNIVERSAL_APK)
                     // ستاره و اطلاعات ریپو به‌موازات هم گرفته می‌شوند — نه پشت‌سرهم
                     val scope: Pair<Boolean?, com.idol.store.data.GhRepoInfo?> = coroutineScope {
                         val starredD = async { try { gh.isStarred(repo) } catch (_: Exception) { null } }
