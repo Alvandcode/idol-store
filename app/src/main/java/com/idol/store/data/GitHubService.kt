@@ -283,7 +283,7 @@ class GitHubService(private val tokenProvider: () -> String?) {
                     Regex("(^|[-.])(arm64-v8a|aarch64|arm64)([-.]|$)").containsMatchIn(n) -> "arm64-v8a"
                     Regex("(^|[-.])(armeabi-v7a|armv7|armv7a)([-.]|$)").containsMatchIn(n) -> "armeabi-v7a"
                     Regex("(^|[-.])(armeabi)([-.]|$)").containsMatchIn(n) -> "armeabi"
-                    Regex("(^|[-.])(x86-64|x86_64)([-.]|$)").containsMatchIn(name.lowercase()) -> "x86_64"
+                    Regex("(^|[-.])(x86-64|x86_64|x64|amd64)([-.]|$)").containsMatchIn(n) -> "x86_64"
                     Regex("(^|[-.])x86([- .]|$)").containsMatchIn(n) -> "x86"
                     else -> null
                 }

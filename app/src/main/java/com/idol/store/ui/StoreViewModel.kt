@@ -377,7 +377,9 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
             pkgSnapshot = try {
                 getApplication<Application>().packageManager
                     .getInstalledPackages(0)
-                    .associate { it.packageName.lowercase() to it.versionName }
+                    .associate {
+                        it.packageName.lowercase() to (it.versionName ?: it.versionCode.toString())
+                    }
             } catch (_: Exception) {
                 emptyMap()
             }

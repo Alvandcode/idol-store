@@ -7,7 +7,11 @@
     <!-- برای اعلان بروزرسانی (اندروید 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- تشخیص نصب‌بودن اپ‌ها (Package Visibility؛ اندروید 10+) -->
+    <!-- تشخیص نصب‌بودن اپ‌ها (Package Visibility؛ اندروید 10+):
+         بدون QUERY_ALL_PACKAGES، getInstalledPackages فقط اپ‌های لاونچر را می‌بیند
+         و «نصب‌شده» تشخیص داده نمی‌شد — این باعث فعال‌ماندن دکمه نصب بعد از نصب بود.
+         مجوز مخصوص فروشگاه اپ (F-Droid style)؛ در Google Play نمی‌سازد منتشر شود. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />

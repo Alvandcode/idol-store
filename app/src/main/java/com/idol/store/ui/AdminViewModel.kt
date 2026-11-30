@@ -113,14 +113,15 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val info = gh.repoDetails(repo)
-                val latest = try {
-                    gh.stableReleases(repo).firstOrNull()
+                val releasesForCheck = try {
+                    gh.stableReleases(repo)
                 } catch (_: Exception) {
-                    null // ریپو هنوز ریلیز ندارد؛ بقیه اطلاعات را می‌گیریم
+                    emptyList() // ریپو هنوز ریلیز ندارد؛ بقیه اطلاعات را می‌گیریم
                 }
-                // تشخیص خودکار: پروژه بدون هیچ APK یونیورسال قابل ارائه → اخطار و اضافه نشدن
-                val universalApk = latest?.assets?.let { GitHubService.pickUniversalApk(it) }
-                if (universalApk == null) {
+                // تشخیص خودکار: کافی است «یک» ریلیز پایدار APK سازگار (یونیورسل یا معماری‌محور) داشته باشد؛
+                // پروژه‌هایی که فقط APK معماری‌محور می‌سازند هم پذیرفته می‌شوند
+                val usableApk = releasesForCheck.firstOrNull { r -> GitHubService.pickUniversalApk(r.assets) != null }?.let { r -> GitHubService.pickUniversalApk(r.assets) }
+                if (usableApk == null) {
                     fetchError = ctx.getString(R.string.form_err_no_apk)
                     return@launch
                 }
@@ -133,7 +134,7 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                     github = repo,
                     website = info.homepage?.takeIf { it.isNotBlank() },
                 )
-                fetchedLatestTag = latest?.tagName
+                fetchedLatestTag = releasesForCheck.firstOrNull()?.tagName
             } catch (e: Exception) {
                 fetchError = AppErrors.message(ctx, e)
             } finally {
@@ -507,7 +508,8 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val repo = GitHubService.repoFromUrl(app.github)
                 val releases = repo?.let { gh.stableReleases(it) }.orEmpty()
-                val apk = releases.firstOrNull()?.assets?.let { GitHubService.pickUniversalApk(it) }
+                val apk = releases.firstOrNull { r -> GitHubService.pickUniversalApk(r.assets) != null }
+                    ?.let { r -> GitHubService.pickUniversalApk(r.assets) }
                 if (apk == null) {
                     message = ctx.getString(R.string.form_err_no_apk)
                 } else {
