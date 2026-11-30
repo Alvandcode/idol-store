@@ -383,7 +383,8 @@ private fun scanScore(report: SecurityResult?): ScanScore? {
     rows.forEach { (key, status) ->
         when {
             engineIsClean(key, status) -> clean++
-            status == "detection" || status == "dangerous" || status == "secrets_found" -> threat++
+            status == "detection" || status == "dangerous" ||
+                status == "secrets_found" || status == "vulnerabilities_found" -> threat++
             else -> error++
         }
     }
@@ -574,9 +575,14 @@ fun EngineBreakdown(report: SecurityResult?) {
                 status == "scan_error" || status == "download_or_scan_error" ->
                     resultErr to Color(0xFFEA580C)
                 status == "secrets_found" -> resultFound to Color(0xFFD97706)
-                status == "detection" || status == "dangerous" ->
-                    resultThreat to Color(0xFFDC2626)
-                else -> status to Color(0xFF64748B)
+                status == "detection" || status == "dangerous" ||
+                    status == "vulnerabilities_found" ->
+                    stringResource(R.string.eng_dep_vulns) to Color(0xFFDC2626)
+                status == "no_manifests" ->
+                    stringResource(R.string.eng_dep_no_manifest) to Color(0xFF64748B)
+                status == "suspicious_content" ->
+                    stringResource(R.string.eng_asset_suspicious) to Color(0xFFD97706)
+                else -> status.replace('_', ' ') to Color(0xFF64748B)
             }
             Row(
                 Modifier.fillMaxWidth(),

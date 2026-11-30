@@ -380,24 +380,36 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
      */
     private var pkgSnapshotTick = -1
     private var pkgSnapshot: Map<String, String?> = emptyMap() // lowercase pkg → versionName
+    private var labelSnapshot: Map<String, String> = emptyMap() // lowercase pkg → برچسب نرمال‌شده اپ
 
     private fun installedPackagesSnapshot(): Map<String, String?> {
         if (pkgSnapshotTick != installTick) {
             pkgSnapshotTick = installTick
-            pkgSnapshot = try {
+            val versions = mutableMapOf<String, String?>()
+            val labels = mutableMapOf<String, String>()
+            try {
                 // QUERY_ALL_PACKAGES (مانیفست) باعث می‌شود همه پکیج‌ها دیده شوند؛
                 // پرس‌وجوی لاونچر کافی نیست چون اپ‌های بدون آیکون لاونچر نامرئی می‌مانند
-                getApplication<Application>().packageManager
-                    .getInstalledPackages(0)
-                    .associate {
-                        it.packageName.lowercase() to (it.versionName ?: it.versionCode.toString())
-                    }
-            } catch (_: Exception) {
-                emptyMap()
-            }
+                val pm = getApplication<Application>().packageManager
+                pm.getInstalledPackages(PackageManager.GET_META_DATA).forEach { info ->
+                    val pkg = info.packageName.lowercase()
+                    versions[pkg] = info.versionName ?: info.versionCode.toString()
+                    try {
+                        info.applicationInfo?.let { ai ->
+                            labels[pkg] = normalizeAppToken(ai.loadLabel(pm).toString())
+                        }
+                    } catch (_: Exception) { /* برچسب برخی پکیج‌ها خوانده نمی‌شود */ }
+                }
+            } catch (_: Exception) { /* فهرست خالی */ }
+            pkgSnapshot = versions
+            labelSnapshot = labels
         }
         return pkgSnapshot
     }
+
+    /** نرمال‌سازی نام/برچسب برای تطبیق: حذف فاصله و نویسه‌های اضافی */
+    private fun normalizeAppToken(v: String): String =
+        v.lowercase().filter { it.isLetterOrDigit() }
 
     /** versionName نصب‌شده برای مقایسه دقیق با تگ ریلیز */
     fun installedVersionName(packageName: String?): String? {
@@ -413,10 +425,12 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * شناسایی اپ نصب‌شده با سه لایه:
+     * شناسایی اپ نصب‌شده با چهار لایه:
      * ۱) نگاشت ذخیره‌شده از خود APK دانلودشده (مطمئن‌ترین)
      * ۲) packageName کاتالوگ
      * ۳) اسکن بی‌حساسیت به حروف بین پکیج‌های نصب‌شده
+     * ۴) تطبیق «برچسب نمایشی» اپ نصب‌شده با نام کاتالوگ — برای اپ‌هایی که
+     *    packageName کاتالوگ نادرست/خالی است (بخش عمده ورودی‌های پنل وب)
      */
     fun installedVersionName(app: com.idol.store.data.StoreApp?): String? {
         if (app == null) return null
@@ -428,6 +442,17 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
         candidates.forEach { pkg ->
             installedVersionName(pkg)?.let { return it }
             map[pkg.lowercase()]?.let { return it }
+        }
+        // لایه ۴: برچسب نمایشی — فقط وقتی نام کاتالوگ قابل اعتماد است (تطبیق کامل)
+        if (pkgSnapshotTick != installTick) installedPackagesSnapshot()
+        val wantName = normalizeAppToken(app.name)
+        val wantId = normalizeAppToken(app.id)
+        if (wantName.length >= 4 || wantId.length >= 4) {
+            labelSnapshot.forEach { (pkg, label) ->
+                if ((label.isNotEmpty() && label == wantName) || (wantId.length >= 4 && label == wantId)) {
+                    map[pkg]?.let { return it }
+                }
+            }
         }
         return null
     }

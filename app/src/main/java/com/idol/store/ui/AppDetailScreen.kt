@@ -169,7 +169,23 @@ fun AppDetailScreen(vm: StoreViewModel, app: StoreApp, onBack: () -> Unit) {
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(12.dp))
-                    Button(onClick = { vm.retryApp(app) }) { Text(stringResource(R.string.retry)) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { vm.retryApp(app) }) { Text(stringResource(R.string.retry)) }
+                        // خروجی بهتر از صفحه خالی: لینک مستقیم به ریلیزهای گیت‌هاب پروژه
+                        OutlinedButton(
+                            onClick = {
+                                val base = app.github.let {
+                                    if (it.startsWith("http")) it.trimEnd('/') else "https://github.com/$it"
+                                }
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, android.net.Uri.parse("$base/releases"))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    )
+                                }
+                            },
+                        ) { Text(stringResource(R.string.view_on_github)) }
+                    }
                 }
 
                 is AppContentState.Ready -> {

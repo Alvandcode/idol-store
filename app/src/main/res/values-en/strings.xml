@@ -265,7 +265,7 @@
     <string name="err_rate_limit">GitHub rate limit hit — try again later</string>
     <string name="err_invalid_token">GitHub token is invalid — sign in again</string>
     <string name="err_no_stable_release">No stable release published yet</string>
-    <string name="err_no_universal_apk">No universal APK in the latest release</string>
+    <string name="err_no_universal_apk">No release contains an APK compatible with your device — this project may only publish desktop builds.</string>
     <string name="err_invalid_repo_url">Invalid GitHub URL: %1$s</string>
     <string name="err_catalog_load">Failed to load catalog</string>
     <string name="err_github_code">GitHub error (code %1$d)</string>

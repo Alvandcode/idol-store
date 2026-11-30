@@ -299,7 +299,11 @@
     <string name="err_rate_limit">محدودیت درخواست گیت‌هاب (rate limit) — کمی بعد دوباره امتحان کنید</string>
     <string name="err_invalid_token">توکن گیت‌هاب نامعتبر است — دوباره وارد شوید</string>
     <string name="err_no_stable_release">هیچ ریلیز پایداری منتشر نشده</string>
-    <string name="err_no_universal_apk">در آخرین ریلیز فایل APK یونیورسال نیست</string>
+    <string name="err_no_universal_apk">هیچ ریلیزی فایل APK سازگار با دستگاه شما ندارد — شاید این پروژه فقط نسخه دسکتاپ منتشر می‌کند.</string>
+    <string name="view_on_github">مشاهده در گیت‌هاب</string>
+    <string name="eng_dep_vulns">آسیب‌پذیری شناخته‌شده در وابستگی‌ها</string>
+    <string name="eng_dep_no_manifest">مانیفست وابستگی یافت نشد</string>
+    <string name="eng_asset_suspicious">محتوای نیازمند بررسی</string>
     <string name="err_invalid_repo_url">آدرس گیت‌هاب نامعتبر است: %1$s</string>
     <string name="err_catalog_load">خطا در دریافت کاتالوگ</string>
     <string name="err_github_code">خطای گیت‌هاب (کد %1$d)</string>
