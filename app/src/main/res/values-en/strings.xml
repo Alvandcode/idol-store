@@ -91,9 +91,9 @@
 
     <!-- Security gate -->
     <string name="security_gate_title">Security scan result</string>
-    <string name="security_gate_hint">Every file is scanned automatically before being listed; review the result before downloading</string>
-    <string name="security_scanning">Fetching scan result…</string>
-    <string name="security_scanning_sub">The scan report is being downloaded; please wait a moment</string>
+    <string name="security_gate_hint">The latest automated server scan report for this exact release is shown here. Review it before downloading; it is not a guarantee of safety.</string>
+    <string name="security_scanning">Retrieving security report…</string>
+    <string name="security_scanning_sub">Download stays unavailable until the report has been retrieved and shown.</string>
     <string name="sec_status_assessed">Assessment completed</string>
     <string name="sec_status_assessed_sub">Available checks completed. The trust score is an evidence-weighted heuristic, not a guarantee of safety or a statistical probability.</string>
     <string name="sec_status_warning">Needs review</string>
@@ -109,8 +109,12 @@
     <string name="sec_status_not_scanned_sub">No scan has been published for this release yet, or the report is unavailable. The file is unverified.</string>
     <string name="sec_status_dangerous">High-severity indicators found</string>
     <string name="sec_status_dangerous_sub">The report contains high-severity evidence. This warning alone does not block installation; review the details and decide.</string>
-    <string name="sec_confirm_btn">Download anyway</string>
-    <string name="sec_cancel_btn">Cancel</string>
+    <string name="sec_confirm_btn">Continue download</string>
+    <string name="sec_confirm_assessed_btn">I reviewed the result — download</string>
+    <string name="sec_confirm_warning_btn">I accept the warning — download</string>
+    <string name="sec_confirm_unscanned_btn">Download without a scan report</string>
+    <string name="sec_retry_report_btn">Check report again</string>
+    <string name="sec_cancel_btn">Cancel download</string>
     <string name="sec_close_btn">Close</string>
     <string name="sec_scanned_version_fmt">Scanned version: %1$s</string>
     <string name="eng_clamav">Malware scan (ClamAV)</string>
@@ -239,7 +243,9 @@
     <string name="form_description">Description</string>
     <string name="form_description_en">Description (English)</string>
     <string name="form_icon_url">Icon URL</string>
-    <string name="form_package">Package name (for install detection)</string>
+    <string name="form_package">Package name (optional; auto-detected)</string>
+    <string name="form_package_hint">Leave blank to extract the real package ID from a verified release APK. Enter it manually only if you are certain.</string>
+    <string name="form_err_package">Invalid Android package name; leave it blank for automatic detection.</string>
     <string name="form_github">Repo / release page on GitHub</string>
     <string name="form_website">Developer website (optional)</string>
     <string name="form_email">Developer email (optional)</string>

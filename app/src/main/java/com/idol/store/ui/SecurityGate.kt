@@ -97,13 +97,11 @@ fun SecurityGateSheet(vm: StoreViewModel) {
     val loading by vm.securityLoading.collectAsState()
     val request = gate ?: return
 
-    val report: SecurityResult? = securityMap[request.app.id]?.takeIf {
-        it.scannedTag == null || it.scannedTag == request.tag
-    }
+    val report: SecurityResult? = securityMap[request.app.id]?.takeIf { it.scannedTag == request.tag }
     val status = when {
-        loading && report == null -> SecurityGateStatus.LOADING
+        loading -> SecurityGateStatus.LOADING
         report == null -> SecurityGateStatus.NOT_SCANNED
-        else -> report.gateStatusFor(request.tag)
+        else -> report.gateStatusFor(request.tag, request.asset.name)
     }
     val style = gateStyle(status, MaterialTheme.colorScheme.background.luminance() < 0.5f)
 
@@ -262,12 +260,33 @@ fun SecurityGateSheet(vm: StoreViewModel) {
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.sec_cancel_btn)) }
                     }
+                    SecurityGateStatus.NOT_SCANNED -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = { vm.refreshSecurityReport() },
+                                modifier = Modifier.weight(1f),
+                            ) { Text(stringResource(R.string.sec_retry_report_btn)) }
+                            OutlinedButton(
+                                onClick = { vm.cancelGate() },
+                                modifier = Modifier.weight(1f),
+                            ) { Text(stringResource(R.string.sec_cancel_btn)) }
+                        }
+                    }
                     else -> {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
                                 onClick = { vm.confirmGateDownload() },
                                 modifier = Modifier.weight(1f),
-                            ) { Text(stringResource(R.string.sec_confirm_btn)) }
+                            ) {
+                                val confirmLabel = when (status) {
+                                    SecurityGateStatus.ASSESSED -> R.string.sec_confirm_assessed_btn
+                                    SecurityGateStatus.WARNING,
+                                    SecurityGateStatus.INCOMPLETE,
+                                    SecurityGateStatus.DANGEROUS -> R.string.sec_confirm_warning_btn
+                                    else -> R.string.sec_confirm_btn
+                                }
+                                Text(stringResource(confirmLabel))
+                            }
                             OutlinedButton(
                                 onClick = { vm.cancelGate() },
                                 modifier = Modifier.weight(1f),
@@ -282,14 +301,14 @@ fun SecurityGateSheet(vm: StoreViewModel) {
 
 /** نوار وضعیت اسکن روی صفحه اپ — نتیجه بدون نیاز به زدن دانلود دیده می‌شود */
 @Composable
-fun SecurityStatusCard(vm: StoreViewModel, appId: String, tag: String) {
+fun SecurityStatusCard(vm: StoreViewModel, appId: String, tag: String, assetName: String) {
     val securityMap by vm.securityStates.collectAsState()
     val loading by vm.securityLoading.collectAsState()
-    val report = securityMap[appId]?.takeIf { it.scannedTag == null || it.scannedTag == tag }
+    val report = securityMap[appId]?.takeIf { it.scannedTag == tag }
     val status = when {
-        loading && report == null -> SecurityGateStatus.LOADING
+        loading -> SecurityGateStatus.LOADING
         report == null -> SecurityGateStatus.NOT_SCANNED
-        else -> report.gateStatusFor(tag)
+        else -> report.gateStatusFor(tag, assetName)
     }
     val style = gateStyle(status, MaterialTheme.colorScheme.background.luminance() < 0.5f)
 

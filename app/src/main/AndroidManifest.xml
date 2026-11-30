@@ -9,12 +9,12 @@
 
     <!-- تشخیص نصب‌بودن اپ‌ها (Package Visibility؛ اندروید 10+):
          بدون QUERY_ALL_PACKAGES، getInstalledPackages فقط اپ‌های لاونچر را می‌بیند
-         و «نصب‌شده» تشخیص داده نمی‌شد — این باعث فعال‌ماندن دکمه نصب بعد از نصب بود.
-         مجوز مخصوص فروشگاه اپ (F-Droid style)؛ در Google Play نمی‌سازد منتشر شود. -->
+         و «نصب‌شده» تشخیص داده نمی‌شد — این باعث فعال‌ماندن دکمه نصب بعد از نصب بود. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
 
