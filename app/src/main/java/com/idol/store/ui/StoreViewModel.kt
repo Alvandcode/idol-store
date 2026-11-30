@@ -1,6 +1,7 @@
 package com.idol.store.ui
 
 import android.app.Application
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.runtime.getValue
@@ -25,6 +26,7 @@ import com.idol.store.data.SecurityGateStatus
 import com.idol.store.data.SecurityRepository
 import com.idol.store.data.SecurityResult
 import com.idol.store.data.scannedTag
+import com.idol.store.data.gateStatusFor
 import com.idol.store.data.StoreErrorKind
 import com.idol.store.data.StoreException
 import com.idol.store.data.StoreApp
@@ -283,7 +285,7 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    // ---------- گیت امنیتی: اسکن خودکار قبل از هر دانلود/نصب ----------
+    // ---------- گیت امنیتی: دریافت گزارش و تأیید کاربر پیش از دانلود ----------
 
     private val _security = MutableStateFlow<Map<String, SecurityResult>>(emptyMap())
     val securityStates: StateFlow<Map<String, SecurityResult>> = _security.asStateFlow()
@@ -295,50 +297,58 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     private val _securityGate = MutableStateFlow<SecurityGateRequest?>(null)
     val securityGate: StateFlow<SecurityGateRequest?> = _securityGate.asStateFlow()
 
-    /** لود یک‌باره گزارش اسکن (در باز شدن صفحه اپ و شروع دانلود) */
+    /** کنترل نسل درخواست‌ها تا پاسخ قدیمی نتواند گزارش تازه‌تر را بازنویسی کند. */
+    private var securityLoadGeneration = 0
+    private var securityLoaded = false
+
+    /** دریافت گزارش آخرین اسکن منتشرشده؛ این عملیات گزارش را می‌خواند و اسکن زنده اجرا نمی‌کند. */
     fun ensureSecurityLoaded() {
-        if (_securityLoading.value || _security.value.isNotEmpty()) return
+        if (_securityLoading.value || securityLoaded) return
+        loadSecurityReport(force = false)
+    }
+
+    private fun loadSecurityReport(force: Boolean) {
+        if (!force && (_securityLoading.value || securityLoaded)) return
+        val generation = ++securityLoadGeneration
         _securityLoading.value = true
         viewModelScope.launch {
             try {
-                _security.value = SecurityRepository.load().associateBy { it.id }
-            } catch (_: Exception) {
+                val results = SecurityRepository.load()
+                if (generation == securityLoadGeneration) {
+                    _security.value = results.associateBy { it.id }
+                    securityLoaded = true
+                }
             } finally {
-                _securityLoading.value = false
+                if (generation == securityLoadGeneration) _securityLoading.value = false
             }
         }
     }
 
-    /** به‌جای دانلود مستقیم: اول گیت امنیتی باز می‌شود */
+    /** ابتدا آخرین گزارش سرور دریافت می‌شود؛ تا پایان دریافت، دانلود قابل تأیید نیست. */
     fun requestDownload(app: StoreApp, tag: String, asset: GhAsset) {
-        ensureSecurityLoaded()
-        val report = _security.value[app.id]?.takeIf {
-            it.scannedTag == null || it.scannedTag == tag
-        }
-        val expectedSha256 = report?.scannedAssets
-            ?.firstOrNull {
-                it.name.equals(asset.name, ignoreCase = true) && it.integrityVerified == true
-            }
-            ?.sha256
-            ?.takeIf { it.matches(Regex("(?i)[0-9a-f]{64}")) }
-        _securityGate.value = SecurityGateRequest(app, tag, asset, expectedSha256)
+        _securityGate.value = SecurityGateRequest(app, tag, asset)
+        loadSecurityReport(force = true)
     }
 
-    /** تایید کاربر پس از دیدن نتیجه اسکن → دانلود */
+    /** دریافت مجدد گزارش از سرور؛ این کار اسکن تازه اجرا نمی‌کند. */
+    fun refreshSecurityReport() {
+        loadSecurityReport(force = true)
+    }
+
+    /** فقط پس از وجود گزارش دقیق همین نسخه و تأیید آگاهانه کاربر دانلود را آغاز می‌کند. */
     fun confirmGateDownload() {
+        if (_securityLoading.value) return
         val g = _securityGate.value ?: return
+        val report = _security.value[g.app.id]?.takeIf { it.scannedTag == g.tag } ?: return
+        if (report.gateStatusFor(g.tag, g.asset.name) == SecurityGateStatus.NOT_SCANNED) return
+
         _securityGate.value = null
-        // گزارش ممکن است بعد از باز شدن دیالوگ دریافت شده باشد؛ هش را در لحظه تأیید دوباره می‌خوانیم.
-        val report = _security.value[g.app.id]?.takeIf {
-            it.scannedTag == null || it.scannedTag == g.tag
-        }
-        val expectedSha256 = report?.scannedAssets
-            ?.firstOrNull {
+        val expectedSha256 = report.scannedAssets
+            .firstOrNull {
                 it.name.equals(g.asset.name, ignoreCase = true) && it.integrityVerified == true
             }
             ?.sha256
             ?.takeIf { it.matches(Regex("(?i)[0-9a-f]{64}")) }
-            ?: g.expectedSha256
         download(g.app, g.tag, g.asset, expectedSha256)
     }
 
@@ -375,9 +385,19 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
         if (pkgSnapshotTick != installTick) {
             pkgSnapshotTick = installTick
             pkgSnapshot = try {
-                getApplication<Application>().packageManager
-                    .getInstalledPackages(0)
-                    .associate { it.packageName.lowercase() to it.versionName }
+                val pm = getApplication<Application>().packageManager
+                val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                pm.queryIntentActivities(launcherIntent, 0)
+                    .mapNotNull { it.activityInfo?.packageName }
+                    .distinct()
+                    .mapNotNull { packageName ->
+                        try {
+                            packageName.lowercase() to pm.getPackageInfo(packageName, 0).versionName
+                        } catch (_: PackageManager.NameNotFoundException) {
+                            null
+                        }
+                    }
+                    .toMap()
             } catch (_: Exception) {
                 emptyMap()
             }
@@ -388,7 +408,14 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     /** versionName نصب‌شده برای مقایسه دقیق با تگ ریلیز */
     fun installedVersionName(packageName: String?): String? {
         if (packageName.isNullOrBlank()) return null
-        return installedPackagesSnapshot()[packageName.lowercase()]
+        val exactName = packageName.trim()
+        return try {
+            getApplication<Application>().packageManager.getPackageInfo(exactName, 0).versionName
+        } catch (_: PackageManager.NameNotFoundException) {
+            installedPackagesSnapshot()[exactName.lowercase()]
+        } catch (_: Exception) {
+            installedPackagesSnapshot()[exactName.lowercase()]
+        }
     }
 
     /**
@@ -403,9 +430,9 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
         val candidates = listOfNotNull(
             InstalledPkgMap.get(getApplication(), app.id),
             app.packageName?.takeIf { it.isNotBlank() },
-            app.id.takeIf { it.isNotBlank() },
         ).filter { it.isNotBlank() }.distinct()
         candidates.forEach { pkg ->
+            installedVersionName(pkg)?.let { return it }
             map[pkg.lowercase()]?.let { return it }
         }
         return null

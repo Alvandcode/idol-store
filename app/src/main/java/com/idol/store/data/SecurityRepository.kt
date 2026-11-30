@@ -11,6 +11,7 @@ import okhttp3.Request
 /** گزارش کامل امنیتی منتشرشده در ریپوی کاتالوگ (Idol Security Scanner schema v3). */
 @Serializable
 data class SecurityReport(
+    val schemaVersion: Int = 0,
     val results: List<SecurityResult> = emptyList(),
 )
 
@@ -101,9 +102,16 @@ val SecurityResult.scannedTag: String?
     get() = release?.tag ?: releaseVersion
 
 /** وضعیت گزارش؛ این مقدار نتیجه ارزیابی است، نه مجوز یا منع نصب. */
-fun SecurityResult.gateStatusFor(tag: String?): SecurityGateStatus {
-    if (scannedTag != null && tag != null && scannedTag != tag) {
+fun SecurityResult.gateStatusFor(tag: String?, assetName: String? = null): SecurityGateStatus {
+    // گزارش بدون تگ نسخه یا مربوط به نسخه دیگر، برای این APK معتبر نیست.
+    if (scannedTag.isNullOrBlank() || tag.isNullOrBlank() || scannedTag != tag) {
         return SecurityGateStatus.NOT_SCANNED
+    }
+    if (!assetName.isNullOrBlank()) {
+        val asset = (scannedAssets.ifEmpty { assets }).firstOrNull {
+            it.name.equals(assetName, ignoreCase = true)
+        } ?: return SecurityGateStatus.NOT_SCANNED
+        if (asset.status != "no_detection") return SecurityGateStatus.INCOMPLETE
     }
 
     // در schema v3 وضعیت فرایند بر alias قدیمی اولویت دارد.
@@ -147,7 +155,10 @@ object SecurityRepository {
                 if (!response.isSuccessful) return@withContext emptyList()
                 val body = response.body?.string().orEmpty()
                 if (body.isBlank()) return@withContext emptyList()
-                json.decodeFromString<SecurityReport>(body).results
+                val report = json.decodeFromString<SecurityReport>(body)
+                // اپ فقط گزارش جدید schema v3 را می‌پذیرد؛ گزارش قدیمی بدون امتیاز اعتماد/پوشش کافی نیست.
+                if (report.schemaVersion < 3) return@withContext emptyList()
+                report.results
             }
         } catch (_: Exception) {
             emptyList()

@@ -92,9 +92,9 @@
 
     <!-- گیت امنیتی -->
     <string name="security_gate_title">نتیجه بررسی امنیتی</string>
-    <string name="security_gate_hint">هر فایل در استور قبل از انتشار به‌صورت خودکار اسکن می‌شود؛ قبل از دانلود، نتیجه را ببین و تصمیم بگیر</string>
-    <string name="security_scanning">در حال بررسی نتیجه اسکن…</string>
-    <string name="security_scanning_sub">گزارش اسکن در حال دریافت است؛ چند لحظه صبر کن</string>
+    <string name="security_gate_hint">گزارش آخرین اسکن خودکار سرور برای همین نسخه نمایش داده می‌شود. نتیجه را ببین و بعد درباره دانلود تصمیم بگیر؛ این گزارش تضمین سلامت نیست.</string>
+    <string name="security_scanning">در حال دریافت گزارش امنیتی…</string>
+    <string name="security_scanning_sub">تا دریافت گزارش و نمایش نتیجه، دانلود فعال نمی‌شود.</string>
     <string name="sec_status_assessed">ارزیابی کامل شد</string>
     <string name="sec_status_assessed_sub">بررسی‌های قابل‌اجرا تکمیل شدند. امتیاز اعتماد یک شاخص ابتکاری مبتنی بر شواهد است، نه تضمین سلامت یا احتمال آماری.</string>
     <string name="sec_status_warning">نیازمند بازبینی</string>
@@ -110,8 +110,12 @@
     <string name="sec_status_not_scanned_sub">هنوز اسکنی برای این نسخه منتشر نشده یا گزارش در دسترس نیست. سلامت فایل تأیید نشده است.</string>
     <string name="sec_status_dangerous">شاخص‌های تهدید جدی شناسایی شد</string>
     <string name="sec_status_dangerous_sub">گزارش شواهدی با شدت بالا ثبت کرده است. این هشدار به‌تنهایی نصب را مسدود نمی‌کند؛ جزئیات را بررسی کن و تصمیم بگیر.</string>
-    <string name="sec_confirm_btn">دانلود می‌کنم</string>
-    <string name="sec_cancel_btn">بی‌خیال</string>
+    <string name="sec_confirm_btn">ادامه دانلود</string>
+    <string name="sec_confirm_assessed_btn">نتیجه را دیدم؛ دانلود کن</string>
+    <string name="sec_confirm_warning_btn">هشدار را می‌پذیرم؛ دانلود کن</string>
+    <string name="sec_confirm_unscanned_btn">دانلود بدون گزارش اسکن</string>
+    <string name="sec_retry_report_btn">بررسی دوباره گزارش</string>
+    <string name="sec_cancel_btn">لغو دانلود</string>
     <string name="sec_close_btn">بستن</string>
     <string name="sec_scanned_version_fmt">نسخه بررسی‌شده: %1$s</string>
     <string name="eng_clamav">اسکن بدافزاری (ClamAV)</string>
@@ -273,7 +277,9 @@
     <string name="form_description">توضیحات</string>
     <string name="form_description_en">توضیحات (انگلیسی)</string>
     <string name="form_icon_url">آدرس آیکون (URL)</string>
-    <string name="form_package">نام پکیج (برای تشخیص نصب)</string>
+    <string name="form_package">نام پکیج (اختیاری؛ تشخیص خودکار)</string>
+    <string name="form_package_hint">اگر خالی بماند، شناسه واقعی از APK انتشار استخراج می‌شود. فقط در صورت اطمینان می‌توانید آن را دستی وارد کنید.</string>
+    <string name="form_err_package">نام پکیج نامعتبر است؛ این فیلد را خالی بگذارید تا شناسه از APK به‌صورت خودکار استخراج شود.</string>
     <string name="form_github">ریپو/صفحه ریلیز گیت‌هاب</string>
     <string name="form_website">وب‌سایت سازنده (اختیاری)</string>
     <string name="form_email">ایمیل سازنده (اختیاری)</string>
