@@ -280,7 +280,8 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
             getApplication(),
             key = downloadKey(app.id, tag),
             url = asset.downloadUrl,
-            fileName = "$safeId-$tag.apk",
+            fallbackUrls = listOfNotNull(asset.url).filter { it != asset.downloadUrl },
+            fileName = "$safeId-${tag.replace(Regex("[^a-zA-Z0-9._-]"), "_")}.apk",
             expectedSha256 = expectedSha256,
         )
     }
