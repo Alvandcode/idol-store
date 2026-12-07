@@ -2,6 +2,7 @@ package com.idol.store.data
 
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,6 +16,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 
 sealed interface DownloadState {
     data object Idle : DownloadState
@@ -24,102 +26,185 @@ sealed interface DownloadState {
 }
 
 /**
- * دانلود مستقیم APK با نمایش درصد پیشرفت؛ فایل در پوشه اختصاصی اپ ذخیره می‌شود
- * و از طریق FileProvider برای نصب باز می‌گردد.
+ * موتور دانلود APK:
+ * - تلاش اول از browser_download_url (CDN رسمی GitHub)
+ * - مسیر جایگزین از GitHub Release Asset API
+ * - Resume با اعتبارسنجی Content-Range
+ * - SHA-256 در صورت وجود و اعتبارسنجی واقعی بودن APK قبل از Ready
+ *
+ * توجه: API fallback یک مسیر دوم تحویل GitHub است، نه ادعای وجود CDN مستقل.
+ * Mirrorهای ثالث فقط وقتی اضافه می‌شوند که URL معتبر و تحت کنترل در کاتالوگ ثبت شود.
  */
 object ApkDownloader {
 
-    /** تایم‌اوت سخاوتمند: شبکه‌های ناپایدار نباید دانلود را بیندازند */
     private val client = OkHttpClient.Builder()
-        .connectTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
-        .readTimeout(120, java.util.concurrent.TimeUnit.SECONDS)
-        .writeTimeout(120, java.util.concurrent.TimeUnit.SECONDS)
+        .connectTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(180, TimeUnit.SECONDS)
+        .writeTimeout(180, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
+        .followRedirects(true)
+        .followSslRedirects(true)
         .build()
-    private val scope = CoroutineScope(Dispatchers.Default)
+
+    private val scope = CoroutineScope(Dispatchers.IO)
     private val jobs = HashMap<String, Job>()
 
     private val _states = MutableStateFlow<Map<String, DownloadState>>(emptyMap())
     val states: StateFlow<Map<String, DownloadState>> = _states
 
-    fun start(context: Context, key: String, url: String, fileName: String, expectedSha256: String? = null) {
-        synchronized(jobs) { if (jobs.containsKey(key)) return }
+    fun start(
+        context: Context,
+        key: String,
+        url: String,
+        fileName: String,
+        expectedSha256: String? = null,
+        fallbackUrls: List<String> = emptyList(),
+    ) {
+        synchronized(jobs) {
+            if (jobs.containsKey(key)) return
 
-        _states.update { it + (key to DownloadState.Downloading(0)) }
-
-        val job = scope.launch {
-            try {
-                val dir = context.getExternalFilesDir("apks") ?: File(context.filesDir, "apks")
-                dir.mkdirs()
-                val file = File(dir, fileName)
-
-                // ادامه دانلود (Resume): فایل ناقص قبلی اگر باشد از همان‌جا ادامه می‌دهیم
-                var resumeFrom = 0L
-                if (file.exists() && file.length() > 0L) resumeFrom = file.length()
-
-                val requestBuilder = Request.Builder().url(url)
-                if (resumeFrom > 0L) requestBuilder.header("Range", "bytes=$resumeFrom-")
-                val request = requestBuilder.build()
-
-                client.newCall(request).execute().use { response ->
-                    val code = response.code
-                    // 416 = فایل قبلاً کامل بوده؛ همان را قبول کن
-                    if (code == 416) {
-                        verifySha256(file, expectedSha256)
-                        _states.update { it + (key to DownloadState.Ready(file)) }
-                        return@use
+            lateinit var job: Job
+            job = scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    val dir = context.getExternalFilesDir("apks") ?: File(context.filesDir, "apks")
+                    if (!dir.exists() && !dir.mkdirs()) throw IOException("ساخت پوشه دانلود ممکن نشد")
+                    val safeName = fileName.substringAfterLast('/').substringAfterLast('\\')
+                    if (!safeName.endsWith(".apk", ignoreCase = true)) {
+                        throw IOException("نام فایل APK معتبر نیست")
                     }
-                    if (code != 200 && code != 206) throw IOException("HTTP $code")
-                    // سرور Range را پشتیبانی نمی‌کند → از صفر شروع کن
-                    var done = if (code == 206) resumeFrom else 0L
-                    if (code == 200) file.delete()
-                    val body = response.body ?: throw IOException(context.getString(R.string.err_empty_response))
-                    val total = body.contentLength() + done
-                    body.byteStream().use { input ->
-                        java.io.FileOutputStream(file, code == 206).use { output ->
-                            val buffer = ByteArray(64 * 1024)
-                            var read: Int
-                            var lastProgress = -1
-                            while (input.read(buffer).also { read = it } != -1) {
-                                output.write(buffer, 0, read)
-                                done += read
-                                if (total > 0) {
-                                    val progress = ((done * 100) / total).toInt().coerceIn(0, 100)
-                                    if (progress != lastProgress) {
-                                        lastProgress = progress
-                                        _states.update {
-                                            it + (key to DownloadState.Downloading(progress))
-                                        }
-                                    }
-                                }
+                    val file = File(dir, safeName)
+                    val sources = (listOf(url) + fallbackUrls)
+                        .map { it.trim() }
+                        .filter { it.startsWith("https://", ignoreCase = true) }
+                        .distinct()
+                    if (sources.isEmpty()) throw IOException("هیچ منبع دانلود HTTPS معتبری وجود ندارد")
+
+                    var lastError: Exception? = null
+                    var completed = false
+                    for ((sourceIndex, source) in sources.withIndex()) {
+                        if (sourceIndex > 0) file.delete()
+                        repeat(2) { attempt ->
+                            if (completed) return@repeat
+                            try {
+                                downloadFromSource(context, source, file, expectedSha256, key)
+                                validateApk(context, file)
+                                completed = true
+                            } catch (e: Exception) {
+                                if (e is kotlinx.coroutines.CancellationException) throw e
+                                lastError = e
+                                if (attempt == 1) file.delete()
+                            }
+                        }
+                        if (completed) break
+                    }
+                    if (!completed) throw IOException(
+                        lastError?.message?.takeIf { it.isNotBlank() }
+                            ?: context.getString(R.string.err_unknown)
+                    )
+
+                    InstalledPkgMap.save(context, key.substringBefore('|'), file)
+                    _states.update { it + (key to DownloadState.Ready(file)) }
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    _states.update {
+                        it + (key to DownloadState.Failed(
+                            e.message?.takeIf { m -> m.isNotBlank() }
+                                ?: context.getString(R.string.err_unknown)
+                        ))
+                    }
+                } finally {
+                    synchronized(jobs) {
+                        if (jobs[key] === job) jobs.remove(key)
+                    }
+                }
+            }
+            jobs[key] = job
+            job.start()
+        }
+    }
+
+    private fun downloadFromSource(
+        context: Context,
+        url: String,
+        file: File,
+        expectedSha256: String?,
+        key: String,
+    ) {
+        val resumeFrom = if (file.exists()) file.length() else 0L
+        val requestBuilder = Request.Builder()
+            .url(url)
+            .header("Accept", "application/octet-stream")
+            .header("User-Agent", "IdolStore-Android")
+        if (resumeFrom > 0L) requestBuilder.header("Range", "bytes=$resumeFrom-")
+
+        client.newCall(requestBuilder.build()).execute().use { response ->
+            if (response.code == 416) {
+                verifySha256(file, expectedSha256)
+                validateApk(context, file)
+                return
+            }
+            if (response.code != 200 && response.code != 206) {
+                throw IOException("HTTP " + response.code + " از منبع دانلود")
+            }
+
+            val append = response.code == 206
+            if (append) {
+                val range = response.header("Content-Range")
+                    ?: throw IOException("سرور پاسخ Resume معتبر نداد")
+                val match = Regex("^bytes (\\d+)-(\\d+)/(\\d+|\\*)$", RegexOption.IGNORE_CASE).matchEntire(range)
+                    ?: throw IOException("Content-Range نامعتبر است")
+                val actualStart = match.groupValues[1].toLongOrNull()
+                    ?: throw IOException("محدوده دانلود نامعتبر است")
+                if (actualStart != resumeFrom) throw IOException("محدوده Resume با فایل ناقص هم‌خوانی ندارد")
+            } else {
+                file.delete()
+            }
+
+            val body = response.body ?: throw IOException(context.getString(R.string.err_empty_response))
+            val expectedLength = body.contentLength()
+            val total = if (expectedLength >= 0L) expectedLength + resumeFrom else -1L
+            var done = if (append) resumeFrom else 0L
+            body.byteStream().use { input ->
+                FileOutputStream(file, append).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var read: Int
+                    var lastProgress = -1
+                    while (input.read(buffer).also { read = it } != -1) {
+                        output.write(buffer, 0, read)
+                        done += read
+                        if (total > 0L) {
+                            val progress = ((done * 100L) / total).toInt().coerceIn(0, 100)
+                            if (progress != lastProgress) {
+                                lastProgress = progress
+                                _states.update { it + (key to DownloadState.Downloading(progress)) }
                             }
                         }
                     }
-                    // فایل ناقص را «موفق» جا نزن: اتصال تمیز بسته شده ولی بایت‌ها ناقص‌اند
-                    if (total > 0 && done < total) {
-                        throw IOException(context.getString(R.string.err_incomplete, done, total))
-                    }
+                    output.fd.sync()
                 }
-
-                verifySha256(file, expectedSha256)
-                _states.update { it + (key to DownloadState.Ready(file)) }
-
-                // خودترمیمی: پکیج‌نیم واقعی از خود APK خوانده و ذخیره می‌شود
-                // تا بعد از نصب، اپ به‌عنوان «نصب‌شده» شناسایی شود (حتی بدون packageName در کاتالوگ)
-                InstalledPkgMap.save(context, key.substringBefore('|'), file)
-            } catch (e: Exception) {
-                _states.update {
-                    it + (key to DownloadState.Failed(
-                        e.message?.takeIf { m -> m.isNotBlank() }
-                            ?: context.getString(R.string.err_unknown)
-                    ))
-                }
-            } finally {
-                synchronized(jobs) { jobs.remove(key) }
+            }
+            if (total > 0L && done != total) {
+                throw IOException(context.getString(R.string.err_incomplete, done, total))
             }
         }
+        verifySha256(file, expectedSha256)
+    }
 
-        synchronized(jobs) { jobs[key] = job }
+    private fun validateApk(context: Context, file: File) {
+        if (!file.isFile || file.length() < 22L) {
+            file.delete()
+            throw IOException("فایل دریافتی APK معتبر یا کامل نیست")
+        }
+        val info = try {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+        } catch (_: Exception) {
+            null
+        }
+        if (info?.packageName.isNullOrBlank()) {
+            file.delete()
+            throw IOException("AndroidManifest معتبر در APK پیدا نشد")
+        }
     }
 
     private fun verifySha256(file: File, expectedSha256: String?) {
@@ -152,8 +237,8 @@ object ApkDownloader {
 }
 
 /**
- * نگاشت appId → نام پکیج واقعی. منبع: پارس خود APK دانلودشده.
- * با این نگاشت، «به‌روز است ✓» حتی وقتی کاتالوگ packageName ندارد هم درست کار می‌کند.
+ * نگاشت appId → نام پکیج واقعی از APK دانلودشده.
+ * این مقدار برای تشخیص نصب محلی است و جای packageName تأییدشده کاتالوگ را نمی‌گیرد.
  */
 object InstalledPkgMap {
 
@@ -164,8 +249,8 @@ object InstalledPkgMap {
 
     fun save(context: Context, appId: String, apkFile: File) {
         try {
-            val pm = context.packageManager
-            val info = pm.getPackageArchiveInfo(apkFile.absolutePath, 0)
+            @Suppress("DEPRECATION")
+            val info = context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
             val pkg = info?.packageName?.takeIf { it.isNotBlank() } ?: return
             prefs(context).edit().putString(appId, pkg).apply()
         } catch (_: Exception) {
