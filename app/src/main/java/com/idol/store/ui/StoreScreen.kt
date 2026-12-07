@@ -722,6 +722,10 @@ private fun YouTab(vm: StoreViewModel, onLogout: () -> Unit, modifier: Modifier,
         val latestTag = (contentMap[app.id] as? AppContentState.Ready)?.releases?.firstOrNull()?.tagName
         installStatusOf(vm.installedVersionName(app), latestTag) == InstallStatus.UPDATE_AVAILABLE
     }
+    val updateCheckPending = installed.any { app ->
+        contentMap[app.id] == null || contentMap[app.id] is AppContentState.Loading
+    }
+    val updateCheckFailed = installed.any { app -> contentMap[app.id] is AppContentState.Error }
     val history by vm.downloadHistory.collectAsState()
     val availableHistory = history.filter { it.file.isFile }
     var themeMode by rememberSaveable { mutableStateOf(Prefs.themeMode.name) }
@@ -927,17 +931,34 @@ private fun YouTab(vm: StoreViewModel, onLogout: () -> Unit, modifier: Modifier,
         item {
             SectionHeader(stringResource(R.string.you_updates_title))
         }
-        if (updatesAvailable.isEmpty()) {
+        if (updatesAvailable.isNotEmpty()) {
+            items(updatesAvailable, key = { "update_${it.id}" }) { app ->
+                AppRowItem(vm, contentMap, app)
+            }
+        }
+        if (updateCheckPending) {
+            item {
+                Text(
+                    stringResource(R.string.you_checking_updates),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+        } else if (updateCheckFailed) {
+            item {
+                Text(
+                    stringResource(R.string.you_update_check_failed),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+        } else if (updatesAvailable.isEmpty()) {
             item {
                 Text(
                     stringResource(R.string.you_no_updates),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
-            }
-        } else {
-            items(updatesAvailable, key = { "update_${it.id}" }) { app ->
-                AppRowItem(vm, contentMap, app)
             }
         }
 
