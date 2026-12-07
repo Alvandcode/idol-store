@@ -71,6 +71,15 @@
     <string name="home_tagline">اپ‌های مورد اعتماد، مستقیم از گیت‌هاب</string>
     <string name="you_stats_apps">%1$d اپ در استور</string>
     <string name="you_stats_installed">%1$d نصب‌شده</string>
+    <string name="you_stats_updates">%1$d بروزرسانی در دسترس</string>
+    <string name="you_updates_title">به‌روزرسانی‌های در دسترس</string>
+    <string name="you_no_updates">همه برنامه‌های نصب‌شده به‌روز هستند.</string>
+    <string name="you_history_title">تاریخچه دانلودها</string>
+    <string name="you_history_empty">هنوز دانلود موفقی ثبت نشده است.</string>
+    <string name="you_history_install">نصب مجدد</string>
+    <string name="you_history_remove">حذف</string>
+    <string name="you_history_clear">پاک کردن تاریخچه</string>
+    <string name="you_history_meta_fmt">نسخه %1$s • %2$s مگابایت</string>
 
     <!-- صفحات حقوقی و درباره -->
     <string name="legal_privacy_title">حریم خصوصی و امنیت</string>
