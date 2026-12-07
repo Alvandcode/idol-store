@@ -718,6 +718,12 @@ private fun YouTab(vm: StoreViewModel, onLogout: () -> Unit, modifier: Modifier,
     val context = LocalContext.current
     val apps = vm.catalog?.apps.orEmpty()
     val installed = apps.filter { vm.installedVersionName(it) != null }
+    val updatesAvailable = installed.filter { app ->
+        val latestTag = (contentMap[app.id] as? AppContentState.Ready)?.releases?.firstOrNull()?.tagName
+        installStatusOf(vm.installedVersionName(app), latestTag) == InstallStatus.UPDATE_AVAILABLE
+    }
+    val history by vm.downloadHistory.collectAsState()
+    val availableHistory = history.filter { it.file.isFile }
     var themeMode by rememberSaveable { mutableStateOf(Prefs.themeMode.name) }
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -783,6 +789,7 @@ private fun YouTab(vm: StoreViewModel, onLogout: () -> Unit, modifier: Modifier,
             ) {
                 StatChip(stringResource(R.string.you_stats_apps, apps.size))
                 StatChip(stringResource(R.string.you_stats_installed, installed.size))
+                StatChip(stringResource(R.string.you_stats_updates, updatesAvailable.size))
             }
         }
 
@@ -916,6 +923,24 @@ private fun YouTab(vm: StoreViewModel, onLogout: () -> Unit, modifier: Modifier,
             }
         }
 
+        // به‌روزرسانی‌های موجود برای اپ‌های نصب‌شده
+        item {
+            SectionHeader(stringResource(R.string.you_updates_title))
+        }
+        if (updatesAvailable.isEmpty()) {
+            item {
+                Text(
+                    stringResource(R.string.you_no_updates),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+        } else {
+            items(updatesAvailable, key = { "update_${it.id}" }) { app ->
+                AppRowItem(vm, contentMap, app)
+            }
+        }
+
         // اپ‌های نصب‌شده
         item {
             SectionHeader(stringResource(R.string.you_installed_title))
@@ -931,6 +956,66 @@ private fun YouTab(vm: StoreViewModel, onLogout: () -> Unit, modifier: Modifier,
         } else {
             items(installed, key = { it.id }) { app ->
                 AppRowItem(vm, contentMap, app)
+            }
+        }
+
+        // تاریخچه محلی دانلودهای موفق
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.you_history_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                if (history.isNotEmpty()) {
+                    TextButton(onClick = { vm.clearDownloadHistory() }) {
+                        Text(stringResource(R.string.you_history_clear))
+                    }
+                }
+            }
+        }
+        if (availableHistory.isEmpty()) {
+            item {
+                Text(
+                    stringResource(R.string.you_history_empty),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+        } else {
+            items(availableHistory, key = { "history_${it.key}" }) { record ->
+                val appName = apps.firstOrNull { it.id == record.appId }?.name ?: record.fileName
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(appName, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                stringResource(
+                                    R.string.you_history_meta_fmt,
+                                    record.tag.ifBlank { "—" },
+                                    String.format(java.util.Locale.US, "%.1f", record.sizeBytes / (1024.0 * 1024.0)),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        OutlinedButton(onClick = { vm.installHistory(record) }) {
+                            Text(stringResource(R.string.you_history_install))
+                        }
+                        TextButton(onClick = { vm.removeDownloadHistory(record.key) }) {
+                            Text(stringResource(R.string.you_history_remove))
+                        }
+                    }
+                }
             }
         }
     }
