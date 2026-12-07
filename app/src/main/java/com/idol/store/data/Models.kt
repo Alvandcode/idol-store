@@ -29,6 +29,8 @@ data class StoreApp(
     val descriptionEn: String? = null,
     val iconUrl: String? = null,
     val packageName: String? = null,
+    /** منبع استخراج شناسه؛ مانند release:<tag>/<asset> یا source:gradle */
+    val packageNameSource: String? = null,
     /** "owner/repo" یا آدرس کامل ریپو/ریلیز گیت‌هاب */
     val github: String,
     // ---- اطلاعات تماس (اختیاری؛ ادمین وارد می‌کند) ----
@@ -55,6 +57,9 @@ data class GhRelease(
 data class GhAsset(
     val name: String,
     val size: Long = 0,
+    val id: Long? = null,
+    /** URL مربوط به GitHub API؛ مسیر جایگزین در صورت اختلال CDN دانلود */
+    val url: String? = null,
     @SerialName("browser_download_url") val downloadUrl: String,
 )
 
