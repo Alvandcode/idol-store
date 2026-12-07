@@ -639,9 +639,26 @@ async function fetchRepoData(rawLink){
   }catch(_){ icon = (info.owner && info.owner.avatar_url) || ''; }
 
   let pkg = null;
+  let pkgSource = '';
   const apk = latest ? pickUniversalApk(latest.assets) : null;
-  if(apk){
-    try{ pkg = await packageNameFromApk(repo, apk); }catch(_){ pkg = null; }
+  // اگر APK در آخرین Release ناقص/غیرقابل دریافت بود، برای شناسایی هویت
+  // حداکثر سه Release پایدار قبلی را هم بررسی می‌کنیم؛ نسخه نصب همچنان latest می‌ماند.
+  const identityReleases = (rRel.ok && Array.isArray(rRel.data)
+    ? rRel.data.filter(x => !x.draft && !x.prerelease) : [])
+    .slice(0, 4);
+  for(const candidateRelease of identityReleases){
+    const identityApk = pickUniversalApk(candidateRelease.assets);
+    if(!identityApk) continue;
+    try{
+      const extracted = await packageNameFromApk(repo, identityApk);
+      if(extracted){
+        pkg = extracted;
+        pkgSource = 'release:' + candidateRelease.tag_name + '/' + identityApk.name;
+        break;
+      }
+    }catch(_){
+      // فایل خراب/غیرقابل دریافت است؛ نسخه بعدی بررسی می‌شود.
+    }
   }
 
   const base = String(info.name || repo.split('/')[1] || '');
@@ -653,6 +670,7 @@ async function fetchRepoData(rawLink){
     description: info.description || '',
     iconUrl: icon,
     packageName: pkg || '',
+    packageNameSource: pkgSource,
     github: repo,
     website: (info.homepage || '').trim(),
     email: '',
@@ -686,7 +704,7 @@ function catalogToJson(c){
 }
 function appObj(d){ // آبجکت تمیز برای ذخیره در کاتالوگ
   const o = {id:d.id, name:d.name, github:d.github};
-  for(const k of ['developer','category','description','iconUrl','packageName','website','email','telegram']){
+  for(const k of ['developer','category','description','iconUrl','packageName','packageNameSource','website','email','telegram']){
     const v = String(d[k] || '').trim();
     if(v) o[k] = v;
   }
