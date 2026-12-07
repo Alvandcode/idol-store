@@ -179,6 +179,14 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         refresh()
+        viewModelScope.launch {
+            var previousReady = emptySet<String>()
+            downloadStates.collect { states ->
+                val currentReady = states.filterValues { it is com.idol.store.data.DownloadState.Ready }.keys
+                if (currentReady.any { it !in previousReady }) refreshDownloadHistory()
+                previousReady = currentReady
+            }
+        }
     }
 
     fun refresh() {
