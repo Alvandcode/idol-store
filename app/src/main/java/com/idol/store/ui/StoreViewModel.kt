@@ -150,6 +150,28 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
 
     val downloadStates = ApkDownloader.states
 
+    private val _downloadHistory = MutableStateFlow(DownloadHistory.load(application))
+    val downloadHistory: StateFlow<List<DownloadRecord>> = _downloadHistory.asStateFlow()
+
+    fun refreshDownloadHistory() {
+        _downloadHistory.value = DownloadHistory.load(getApplication())
+    }
+
+    fun removeDownloadHistory(key: String) {
+        DownloadHistory.remove(getApplication(), key)
+        refreshDownloadHistory()
+    }
+
+    fun clearDownloadHistory() {
+        DownloadHistory.clear(getApplication())
+        refreshDownloadHistory()
+    }
+
+    fun installHistory(record: DownloadRecord) {
+        if (record.file.isFile) Installer.install(getApplication(), record.file)
+        else removeDownloadHistory(record.key)
+    }
+
     private val _content = MutableStateFlow<Map<String, AppContentState>>(emptyMap())
     val content: StateFlow<Map<String, AppContentState>> = _content.asStateFlow()
 
