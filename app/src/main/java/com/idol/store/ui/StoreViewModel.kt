@@ -16,6 +16,8 @@ import com.idol.store.data.ApkDownloader
 import com.idol.store.data.AuthManager
 import com.idol.store.data.Catalog
 import com.idol.store.data.CatalogRepository
+import com.idol.store.data.DownloadHistory
+import com.idol.store.data.DownloadRecord
 import com.idol.store.data.GhAsset
 import com.idol.store.data.GhRelease
 import com.idol.store.data.GitHubService
@@ -150,6 +152,28 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
 
     val downloadStates = ApkDownloader.states
 
+    private val _downloadHistory = MutableStateFlow(DownloadHistory.load(application))
+    val downloadHistory: StateFlow<List<DownloadRecord>> = _downloadHistory.asStateFlow()
+
+    fun refreshDownloadHistory() {
+        _downloadHistory.value = DownloadHistory.load(getApplication())
+    }
+
+    fun removeDownloadHistory(key: String) {
+        DownloadHistory.remove(getApplication(), key)
+        refreshDownloadHistory()
+    }
+
+    fun clearDownloadHistory() {
+        DownloadHistory.clear(getApplication())
+        refreshDownloadHistory()
+    }
+
+    fun installHistory(record: DownloadRecord) {
+        if (record.file.isFile) Installer.install(getApplication(), record.file)
+        else removeDownloadHistory(record.key)
+    }
+
     private val _content = MutableStateFlow<Map<String, AppContentState>>(emptyMap())
     val content: StateFlow<Map<String, AppContentState>> = _content.asStateFlow()
 
@@ -157,6 +181,14 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         refresh()
+        viewModelScope.launch {
+            var previousReady = emptySet<String>()
+            downloadStates.collect { states ->
+                val currentReady = states.filterValues { it is com.idol.store.data.DownloadState.Ready }.keys
+                if (currentReady.any { it !in previousReady }) refreshDownloadHistory()
+                previousReady = currentReady
+            }
+        }
     }
 
     fun refresh() {

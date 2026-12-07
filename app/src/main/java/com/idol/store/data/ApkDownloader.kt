@@ -103,6 +103,7 @@ object ApkDownloader {
                     )
 
                     InstalledPkgMap.save(context, key.substringBefore('|'), file)
+                    DownloadHistory.record(context, key, file)
                     _states.update { it + (key to DownloadState.Ready(file)) }
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
