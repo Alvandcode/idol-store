@@ -708,8 +708,8 @@ function appObj(d){ // آبجکت تمیز برای ذخیره در کاتالو
     const v = String(d[k] || '').trim();
     if(v) o[k] = v;
   }
-  const mirrors = Array.isArray(d.downloadMirrors) ? d.downloadMirrors : String(d.downloadMirrors||'').split(/\\r?\\n/);
-  o.downloadMirrors = [...new Set(mirrors.map(v => String(v||'').trim()).filter(v => v.startsWith('https://') && /\\{(owner|repo|tag|asset)\\}/.test(v)))];
+  const mirrors = Array.isArray(d.downloadMirrors) ? d.downloadMirrors : String(d.downloadMirrors||'').split(/\r?\n/);
+  o.downloadMirrors = [...new Set(mirrors.map(v => String(v||'').trim()).filter(v => v.startsWith('https://') && /\{(owner|repo|tag|asset)\}/.test(v)))];
   if(!o.downloadMirrors.length) delete o.downloadMirrors;
   return o;
 }
@@ -914,6 +914,7 @@ function openAppModal(existing){
   const g = id => ov.querySelector('#' + id);
   ['github','name','developer','category','description','packageName','id','iconUrl','website','email','telegram']
     .forEach(k => { g('m-' + k).value = d[k] || ''; });
+  g('m-downloadMirrors').value = (d.downloadMirrors || []).join('\n');
   const close = () => ov.remove();
   g('m-cancel').onclick = close;
 
@@ -936,6 +937,11 @@ function openAppModal(existing){
     const nd = {...d};
     ['github','name','developer','category','description','packageName','id','iconUrl','website','email','telegram']
       .forEach(k => nd[k] = g('m-' + k).value.trim());
+    nd.downloadMirrors = g('m-downloadMirrors').value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
+    if(nd.downloadMirrors.some(v => !v.startsWith('https://') || !/\{(owner|repo|tag|asset)\}/.test(v))){
+      g('m-msg').textContent = 'هر Mirror باید HTTPS باشد و از {owner}، {repo}، {tag} یا {asset} استفاده کند.';
+      return;
+    }
     if(!nd.github || !nd.name){ g('m-msg').textContent = 'github و name الزامی‌اند.'; return; }
     if(!repoFromUrl(nd.github)){ g('m-msg').textContent = 'آدرس گیت‌هاب نامعتبر است.'; return; }
     if(!nd.id) nd.id = repoFromUrl(nd.github).split('/')[1].toLowerCase();
