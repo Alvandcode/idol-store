@@ -276,11 +276,23 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
 
     fun download(app: StoreApp, tag: String, asset: GhAsset, expectedSha256: String? = null) {
         val safeId = app.id.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val repo = GitHubService.repoFromUrl(app.github).orEmpty()
+        val owner = repo.substringBefore('/').takeIf { '/' in repo }.orEmpty()
+        val repoName = repo.substringAfter('/', "").takeIf { it.isNotBlank() }.orEmpty()
+        val mirrorUrls = app.downloadMirrors.mapNotNull { template ->
+            runCatching {
+                template.replace("{owner}", android.net.Uri.encode(owner))
+                    .replace("{repo}", android.net.Uri.encode(repoName))
+                    .replace("{tag}", android.net.Uri.encode(tag))
+                    .replace("{asset}", android.net.Uri.encode(asset.name))
+                    .takeIf { it.startsWith("https://", ignoreCase = true) }
+            }.getOrNull()
+        }
         ApkDownloader.start(
             getApplication(),
             key = downloadKey(app.id, tag),
             url = asset.downloadUrl,
-            fallbackUrls = listOfNotNull(asset.url).filter { it != asset.downloadUrl },
+            fallbackUrls = mirrorUrls + listOfNotNull(asset.url).filter { it != asset.downloadUrl },
             fileName = "$safeId-${tag.replace(Regex("[^a-zA-Z0-9._-]"), "_")}.apk",
             expectedSha256 = expectedSha256,
         )
