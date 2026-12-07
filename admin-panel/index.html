@@ -468,9 +468,10 @@ function packageNameFromAxml(bytes){
     }else if(type===0x0102 && strings.length){
       // ResXMLTree_node (16 bytes) سپس ResXMLTree_attrExt
       if(size>=36){
+        const elementNamespace=u32(bytes,off+16);
         const elementNameIndex=u32(bytes,off+20);
         const elementName=strings[elementNameIndex];
-        if(elementName==='manifest'){
+        if(elementNamespace===0xffffffff && elementName==='manifest'){
           const attrStart=u16(bytes,off+24);
           const attrSize=u16(bytes,off+26);
           const attrCount=u16(bytes,off+28);
@@ -479,8 +480,9 @@ function packageNameFromAxml(bytes){
           if(attrs+attrCount*attrSize>off+size) throw new Error('Attribute table ناقص است');
           for(let i=0;i<attrCount;i++){
             const at=attrs+i*attrSize;
+            const attributeNamespace=u32(bytes,at);
             const nameIndex=u32(bytes,at+4);
-            if(strings[nameIndex]!=='package') continue;
+            if(attributeNamespace!==0xffffffff || strings[nameIndex]!=='package') continue;
             const raw=u32(bytes,at+8);
             const dataType=bytes[at+15];
             const data=u32(bytes,at+16);
