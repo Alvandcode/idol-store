@@ -16,6 +16,8 @@ import com.idol.store.data.ApkDownloader
 import com.idol.store.data.AuthManager
 import com.idol.store.data.Catalog
 import com.idol.store.data.CatalogRepository
+import com.idol.store.data.DownloadHistory
+import com.idol.store.data.DownloadRecord
 import com.idol.store.data.GhAsset
 import com.idol.store.data.GhRelease
 import com.idol.store.data.GitHubService
