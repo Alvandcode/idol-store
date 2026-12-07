@@ -48,7 +48,7 @@
     <string name="tab_you">شما</string>
 
     <string name="all_chip">همه</string>
-    <string name="form_err_no_apk">این پروژه فایل APK یونیورسال در ریلیز پایدار ندارد؛ اضافه نشد.</string>
+    <string name="form_err_no_apk">این پروژه APK مستقل و قابل نصب در ریلیز پایدار ندارد؛ ممکن است فقط Split APK منتشر کرده باشد.</string>
     <string name="detail_manage_edit">ویرایش</string>
     <string name="detail_manage_delete">حذف</string>
     <string name="detail_delete_title">حذف پروژه</string>
@@ -299,7 +299,7 @@
     <string name="err_rate_limit">محدودیت درخواست گیت‌هاب (rate limit) — کمی بعد دوباره امتحان کنید</string>
     <string name="err_invalid_token">توکن گیت‌هاب نامعتبر است — دوباره وارد شوید</string>
     <string name="err_no_stable_release">هیچ ریلیز پایداری منتشر نشده</string>
-    <string name="err_no_universal_apk">هیچ ریلیزی فایل APK سازگار با دستگاه شما ندارد — شاید این پروژه فقط نسخه دسکتاپ منتشر می‌کند.</string>
+    <string name="err_no_universal_apk">هیچ APK مستقل و سازگار با دستگاه شما در ریلیزها پیدا نشد. این پروژه ممکن است فقط نسخه دسکتاپ یا مجموعه Split APK منتشر کرده باشد.</string>
     <string name="view_on_github">مشاهده در گیت‌هاب</string>
     <string name="eng_dep_vulns">آسیب‌پذیری شناخته‌شده در وابستگی‌ها</string>
     <string name="eng_dep_no_manifest">مانیفست وابستگی یافت نشد</string>

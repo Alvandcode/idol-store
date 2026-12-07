@@ -373,99 +373,238 @@ function repoFromUrl(input){
   return m ? s : null;
 }
 
-/* ---------------- تشخیص APK یونیورسال (مثل خود اپ) ---------------- */
+/* ---------------- انتخاب APK برای استخراج هویت ----------------
+   نام پکیج فقط از attribute واقعی package در عنصر ریشه manifest خوانده می‌شود.
+   جست‌وجوی رشته‌های دلخواه داخل string pool عمداً حذف شده است؛ آن روش می‌توانست
+   نام کتابخانه‌ها/کلاس‌ها را اشتباهاً به‌عنوان packageName انتخاب کند. */
+function apkArchitecture(name){
+  const n=String(name||'').toLowerCase().replace(/_/g,'-');
+  if(/(^|[.-])(arm64-v8a|aarch64|arm64)([.-]|$)/.test(n)) return 'arm64-v8a';
+  if(/(^|[.-])(armeabi-v7a|armv7a?|armv7)([.-]|$)/.test(n)) return 'armeabi-v7a';
+  if(/(^|[.-])armeabi([.-]|$)/.test(n)) return 'armeabi';
+  if(/(^|[.-])(x86-64|x86_64|x64|amd64)([.-]|$)/.test(n)) return 'x86_64';
+  if(/(^|[.-])x86([.-]|$)/.test(n)) return 'x86';
+  return null;
+}
+function isSplitApkAsset(name){
+  const n=String(name||'').toLowerCase();
+  return /(^|[._-])(base|split|config|feature|master)([._-]|$)/.test(n) ||
+    /^base\.apk$/.test(n) || /^config\..+\.apk$/.test(n);
+}
 function pickUniversalApk(assets){
-  const apks = (assets||[]).filter(a => String(a.name).toLowerCase().endsWith('.apk'));
+  const apks=(assets||[]).filter(a=>/\.apk$/i.test(String(a.name||'')));
   if(!apks.length) return null;
-  const abiKw = ['arm64','armeabi','x86_64','x86','abi'];
-  const score = a => a.name.toLowerCase().includes('universal') ? 3
-    : (abiKw.some(k => a.name.toLowerCase().includes(k)) ? 1 : 2);
-  return apks.sort((a,b) => score(b)-score(a) || b.size-a.size)[0];
+  const standalone=apks.filter(a=>!isSplitApkAsset(a.name));
+  const universal=standalone.filter(a=>/(^|[._-])(universal|all|fat)([._-]|$)/i.test(a.name));
+  if(universal.length) return universal.sort((a,b)=>(b.size||0)-(a.size||0))[0];
+  const generic=standalone.filter(a=>!apkArchitecture(a.name));
+  if(generic.length) return generic.sort((a,b)=>(b.size||0)-(a.size||0))[0];
+  // برای استخراج packageName می‌توان یک APK مستقل معماری‌دار را هم بررسی کرد.
+  return standalone.sort((a,b)=>(b.size||0)-(a.size||0))[0] || null;
 }
-
-/* ---------------- خواندن نام پکیج از داخل APK ----------------
-   ZIP: پیمایش central directory و پیدا کردن AndroidManifest.xml
-   AXML: خواندن string pool و انتخاب اولین رشته‌ای شبیه نام پکیج */
-async function inflateRaw(u8){
-  const ds = new DecompressionStream('deflate-raw');
-  const stream = new Blob([u8]).stream().pipeThrough(ds);
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+function u16(bytes, offset){
+  if(offset<0||offset+2>bytes.length) throw new Error('AXML خارج از محدوده');
+  return new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint16(offset,true);
 }
-
-function extractManifest(u8){
-  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-  let eocd = -1;
-  for(let i = u8.length - 22; i >= Math.max(0, u8.length - 66000); i--){
-    if(dv.getUint32(i, true) === 0x06054b50){ eocd = i; break; }
+function u32(bytes, offset){
+  if(offset<0||offset+4>bytes.length) throw new Error('AXML خارج از محدوده');
+  return new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(offset,true);
+}
+function readLength8(bytes, offset){
+  if(offset>=bytes.length) throw new Error('رشته AXML ناقص است');
+  const first=bytes[offset++];
+  if(first&0x80){
+    if(offset>=bytes.length) throw new Error('طول رشته AXML ناقص است');
+    return {length:((first&0x7f)<<8)|bytes[offset++],next:offset};
   }
-  if(eocd < 0) throw new Error('ZIP نامعتبر');
-  const count = dv.getUint16(eocd + 10, true);
-  let off = dv.getUint32(eocd + 16, true);
-  for(let n = 0; n < count; n++){
-    if(dv.getUint32(off, true) !== 0x02014b50) break;
-    const method = dv.getUint16(off + 10, true);
-    const csize  = dv.getUint32(off + 20, true);
-    const nameLen = dv.getUint16(off + 28, true), extraLen = dv.getUint16(off + 30, true), commLen = dv.getUint16(off + 32, true);
-    const lho = dv.getUint32(off + 42, true);
-    const name = new TextDecoder().decode(u8.subarray(off + 46, off + 46 + nameLen));
-    if(name === 'AndroidManifest.xml'){
-      const lName = dv.getUint16(lho + 26, true), lExtra = dv.getUint16(lho + 28, true);
-      const start = lho + 30 + lName + lExtra;
-      return {comp: u8.subarray(start, start + csize), method};
+  return {length:first,next:offset};
+}
+function readLength16(bytes, offset){
+  let length=u16(bytes,offset); offset+=2;
+  if(length&0x8000){ length=((length&0x7fff)<<16)|u16(bytes,offset); offset+=2; }
+  return {length,next:offset};
+}
+function parseAxmlStringPool(bytes, chunkOffset, headerSize, chunkSize){
+  if(chunkSize<28 || chunkOffset+chunkSize>bytes.length) throw new Error('String pool نامعتبر است');
+  const count=u32(bytes,chunkOffset+8);
+  const flags=u32(bytes,chunkOffset+16);
+  const stringsStart=u32(bytes,chunkOffset+20);
+  const utf8=(flags&0x100)!==0;
+  const table=chunkOffset+headerSize;
+  if(count>100000 || table+count*4>chunkOffset+chunkSize) throw new Error('String pool بیش از حد بزرگ است');
+  const result=new Array(count);
+  for(let i=0;i<count;i++){
+    const relative=u32(bytes,table+i*4);
+    let p=chunkOffset+stringsStart+relative;
+    if(p<chunkOffset||p>=chunkOffset+chunkSize) throw new Error('Offset رشته نامعتبر است');
+    if(utf8){
+      const chars=readLength8(bytes,p); p=chars.next;
+      const byteLength=readLength8(bytes,p); p=byteLength.next;
+      if(p+byteLength.length>chunkOffset+chunkSize) throw new Error('رشته UTF-8 ناقص است');
+      result[i]=new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(p,p+byteLength.length));
+    }else{
+      const chars=readLength16(bytes,p); p=chars.next;
+      const byteLength=chars.length*2;
+      if(p+byteLength>chunkOffset+chunkSize) throw new Error('رشته UTF-16 ناقص است');
+      result[i]=new TextDecoder('utf-16le',{fatal:true}).decode(bytes.subarray(p,p+byteLength));
     }
-    off += 46 + nameLen + extraLen + commLen;
+  }
+  return result;
+}
+function validPackageName(value){
+  return typeof value==='string' && value.length<=255 &&
+    /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(value);
+}
+function packageNameFromAxml(bytes){
+  if(bytes.length<8 || u16(bytes,0)!==0x0003) throw new Error('AndroidManifest باینری معتبر نیست');
+  const xmlSize=u32(bytes,4);
+  if(xmlSize>bytes.length || xmlSize<8) throw new Error('اندازه AndroidManifest نامعتبر است');
+  let strings=[];
+  for(let off=8;off+8<=xmlSize;){
+    const type=u16(bytes,off), header=u16(bytes,off+2), size=u32(bytes,off+4);
+    if(header<8||size<header||off+size>xmlSize) throw new Error('Chunk نامعتبر در AndroidManifest');
+    if(type===0x0001){
+      strings=parseAxmlStringPool(bytes,off,header,size);
+    }else if(type===0x0102 && strings.length){
+      // ResXMLTree_node (16 bytes) سپس ResXMLTree_attrExt
+      if(size>=36){
+        const elementNamespace=u32(bytes,off+16);
+        const elementNameIndex=u32(bytes,off+20);
+        const elementName=strings[elementNameIndex];
+        if(elementNamespace===0xffffffff && elementName==='manifest'){
+          const attrStart=u16(bytes,off+24);
+          const attrSize=u16(bytes,off+26);
+          const attrCount=u16(bytes,off+28);
+          if(attrSize<20 || attrCount>4096) throw new Error('Attribute table نامعتبر است');
+          const attrs=off+16+attrStart;
+          if(attrs+attrCount*attrSize>off+size) throw new Error('Attribute table ناقص است');
+          for(let i=0;i<attrCount;i++){
+            const at=attrs+i*attrSize;
+            const attributeNamespace=u32(bytes,at);
+            const nameIndex=u32(bytes,at+4);
+            if(attributeNamespace!==0xffffffff || strings[nameIndex]!=='package') continue;
+            const raw=u32(bytes,at+8);
+            const dataType=bytes[at+15];
+            const data=u32(bytes,at+16);
+            const value=raw!==0xffffffff ? strings[raw] : (dataType===0x03 ? strings[data] : null);
+            if(!validPackageName(value)) throw new Error('مقدار package در Manifest معتبر نیست');
+            return value;
+          }
+          throw new Error('attribute package در عنصر manifest وجود ندارد');
+        }
+      }
+    }
+    off+=size;
+  }
+  throw new Error('عنصر ریشه manifest یا package پیدا نشد');
+}
+async function extractManifestFromApk(bytes){
+  if(bytes.length<22) throw new Error('فایل APK کوتاه یا ناقص است');
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  let eocd=-1;
+  for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--){
+    if(view.getUint32(i,true)===0x06054b50 && i+22+view.getUint16(i+20,true)===bytes.length){eocd=i;break;}
+  }
+  if(eocd<0) throw new Error('ساختار ZIP/APK معتبر نیست');
+  if(view.getUint16(eocd+4,true)!==0 || view.getUint16(eocd+6,true)!==0) throw new Error('APK چنددیسکی پشتیبانی نمی‌شود');
+  const count=view.getUint16(eocd+10,true);
+  let offset=view.getUint32(eocd+16,true);
+  for(let i=0;i<count;i++){
+    if(offset+46>bytes.length || view.getUint32(offset,true)!==0x02014b50) throw new Error('Central Directory نامعتبر است');
+    const flags=view.getUint16(offset+8,true);
+    const method=view.getUint16(offset+10,true);
+    const compressedSize=view.getUint32(offset+20,true);
+    const nameLength=view.getUint16(offset+28,true);
+    const extraLength=view.getUint16(offset+30,true);
+    const commentLength=view.getUint16(offset+32,true);
+    const localOffset=view.getUint32(offset+42,true);
+    const nameStart=offset+46;
+    const name=new TextDecoder('utf-8').decode(bytes.subarray(nameStart,nameStart+nameLength));
+    if(name==='AndroidManifest.xml'){
+      if(flags&1) throw new Error('APK رمزگذاری‌شده پشتیبانی نمی‌شود');
+      if(localOffset+30>bytes.length||view.getUint32(localOffset,true)!==0x04034b50) throw new Error('Local ZIP header نامعتبر است');
+      if(view.getUint16(localOffset+6,true)&1) throw new Error('APK رمزگذاری‌شده پشتیبانی نمی‌شود');
+      if(view.getUint16(localOffset+8,true)!==method) throw new Error('روش ZIP محلی و مرکزی یکسان نیست');
+      const localName=view.getUint16(localOffset+26,true);
+      const localExtra=view.getUint16(localOffset+28,true);
+      const dataStart=localOffset+30+localName+localExtra;
+      if(dataStart+compressedSize>bytes.length) throw new Error('AndroidManifest فشرده ناقص است');
+      const compressed=bytes.subarray(dataStart,dataStart+compressedSize);
+      if(method===0) return compressed.slice();
+      if(method===8){
+        if(typeof DecompressionStream==='undefined') throw new Error('مرورگر از استخراج deflate-raw پشتیبانی نمی‌کند');
+        const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        return new Uint8Array(await new Response(stream).arrayBuffer());
+      }
+      throw new Error('روش فشرده‌سازی APK پشتیبانی نمی‌شود: '+method);
+    }
+    offset+=46+nameLength+extraLength+commentLength;
   }
   throw new Error('AndroidManifest.xml در APK پیدا نشد');
 }
-
-function axmlStrings(u8){
-  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-  if(dv.getUint16(0, true) !== 0x0003) throw new Error('AXML نامعتبر');
-  const p = 8; // اولین chunk داخلی = string pool
-  if(dv.getUint16(p, true) !== 0x0001) throw new Error('string pool پیدا نشد');
-  const count = dv.getUint32(p + 8, true);
-  const flags = dv.getUint32(p + 16, true);
-  const stringsStart = dv.getUint32(p + 20, true);
-  const isUtf8 = (flags & 0x100) !== 0;
-  const out = [];
-  for(let i = 0; i < count; i++){
-    let s = p + stringsStart + dv.getUint32(p + 28 + i*4, true);
-    let str = '';
-    if(isUtf8){
-      const varint = idx => { const b = u8[idx]; return (b & 0x80) ? (((b & 0x7f) << 8) | u8[idx+1]) : b; };
-      let len = varint(s); s += (u8[s] & 0x80) ? 2 : 1;          // طول کاراکترها
-      const blen = varint(s); s += (u8[s] & 0x80) ? 2 : 1;       // طول بایت‌ها
-      str = new TextDecoder().decode(u8.subarray(s, s + blen));
-      void len;
-    } else {
-      let len = dv.getUint16(s, true); s += 2;
-      if(len & 0x8000){ len = ((len & 0x7fff) << 16) | dv.getUint16(s, true); s += 2; }
-      str = new TextDecoder('utf-16le').decode(u8.subarray(s, s + len*2));
-    }
-    out.push(str);
-  }
-  return out;
-}
-
-function pickPackageName(strings){
-  const re = /^[a-z][a-z0-9_]*(\.[A-Za-z0-9_]+)+$/;
-  const skip = /^android$|^android\.|^androidx\.|^com\.android\.internal|^com\.google\.android\.c2dm|^org\.apache\.http/;
-  const cands = strings.filter(s => s.length <= 100 && re.test(s) && !skip.test(s) && !s.includes('://'));
-  return cands.find(s => s === s.toLowerCase()) || cands[0] || null;
-}
-
 async function packageNameFromApk(repo, asset){
-  if(!asset || asset.size > APK_SIZE_LIMIT) return null;
-  const r = await fetch(`https://api.github.com/repos/${repo}/releases/assets/${asset.id}`, {
-    headers:{'Authorization':'Bearer ' + S.token, 'Accept':'application/octet-stream',
-             'X-GitHub-Api-Version':'2022-11-28'}
+  if(!asset || !asset.id || asset.size>APK_SIZE_LIMIT) return null;
+  const r=await fetch('https://api.github.com/repos/'+repo+'/releases/assets/'+asset.id,{
+    headers:{'Authorization':'Bearer '+S.token,'Accept':'application/octet-stream','X-GitHub-Api-Version':'2022-11-28'}
   });
-  if(!r.ok) return null;
-  const buf = await r.arrayBuffer();
-  const u8 = new Uint8Array(buf);
-  const {comp, method} = extractManifest(u8);
-  const raw = method === 0 ? comp.slice() : await inflateRaw(comp);
-  return pickPackageName(axmlStrings(raw));
+  if(!r.ok) throw new Error('دریافت APK برای استخراج شناسه ناموفق بود: HTTP '+r.status);
+  const buffer=await r.arrayBuffer();
+  if(buffer.byteLength<22||buffer.byteLength>APK_SIZE_LIMIT) throw new Error('اندازه APK غیرمعتبر است');
+  const manifest=await extractManifestFromApk(new Uint8Array(buffer));
+  return packageNameFromAxml(manifest);
+}
+
+/* ---------------- استخراج پشتیبان از سورس عمومی ----------------
+   فقط در صورت نبود APK قابل‌تحلیل، applicationId صریح از Gradle یا package صریح
+   از Manifest متنی خوانده می‌شود. namespace به‌تنهایی هویت قطعی تلقی نمی‌شود. */
+async function packageNameFromSource(repo, defaultBranch){
+  const tree=await gh('/repos/'+repo+'/git/trees/'+encodeURIComponent(defaultBranch||'main')+'?recursive=1');
+  if(!tree.ok || !tree.data || !Array.isArray(tree.data.tree)) return null;
+  const files=tree.data.tree.filter(x=>x.type==='blob' &&
+    (/(^|\/)build\.gradle(?:\.kts)?$/i.test(x.path) || /(^|\/)src\/main\/AndroidManifest\.xml$/i.test(x.path)));
+  const rank=path=>{
+    const p=path.toLowerCase();
+    if(/^app\/build\.gradle\.kts$/.test(p)) return 0;
+    if(/^app\/build\.gradle$/.test(p)) return 1;
+    if(/\/app\/build\.gradle\.kts$/.test(p)) return 2;
+    if(/\/app\/build\.gradle$/.test(p)) return 3;
+    if(/src\/main\/androidmanifest\.xml$/.test(p)) return 4;
+    return 5;
+  };
+  const candidates=files.sort((a,b)=>rank(a.path)-rank(b.path)).slice(0,8);
+  const applicationIds=[];
+  const manifestPackages=[];
+  for(const file of candidates){
+    try{
+      const response=await fetch('https://raw.githubusercontent.com/'+repo+'/'+encodeURIComponent(defaultBranch||'main')+'/'+file.path.split('/').map(encodeURIComponent).join('/'));
+      if(!response.ok) continue;
+      const text=await response.text();
+      if(text.length>1024*1024) continue;
+      if(/build\.gradle(?:\.kts)?$/i.test(file.path)){
+        const re=/\bapplicationId\s*(?:=|\()\s*["']([^"']+)["']|\bapplicationId\s+["']([^"']+)["']/g;
+        let match;
+        while((match=re.exec(text))!==null){
+          const value=match[1]||match[2];
+          if(validPackageName(value)) applicationIds.push({value,path:file.path});
+        }
+      }else{
+        const match=/<manifest\b[^>]*\bpackage\s*=\s*["']([^"']+)["']/i.exec(text);
+        if(match&&validPackageName(match[1])) manifestPackages.push({value:match[1],path:file.path});
+      }
+    }catch(_){}
+  }
+  const appIds=[...new Set(applicationIds.map(x=>x.value))];
+  if(appIds.length===1){
+    const found=applicationIds.find(x=>x.value===appIds[0]);
+    return {packageName:appIds[0],source:'source:gradle:'+found.path};
+  }
+  if(appIds.length>1) return null;
+  const manifests=[...new Set(manifestPackages.map(x=>x.value))];
+  if(manifests.length===1){
+    const found=manifestPackages.find(x=>x.value===manifests[0]);
+    return {packageName:manifests[0],source:'source:manifest:'+found.path};
+  }
+  return null;
 }
 
 /* ---------------- آیکون: فایل آیکون در ریشه ریپو یا آواتار مالک ---------------- */
@@ -557,9 +696,33 @@ async function fetchRepoData(rawLink){
   }catch(_){ icon = (info.owner && info.owner.avatar_url) || ''; }
 
   let pkg = null;
+  let pkgSource = '';
   const apk = latest ? pickUniversalApk(latest.assets) : null;
-  if(apk){
-    try{ pkg = await packageNameFromApk(repo, apk); }catch(_){ pkg = null; }
+  // اگر APK در آخرین Release ناقص/غیرقابل دریافت بود، برای شناسایی هویت
+  // حداکثر سه Release پایدار قبلی را هم بررسی می‌کنیم؛ نسخه نصب همچنان latest می‌ماند.
+  const identityReleases = (rRel.ok && Array.isArray(rRel.data)
+    ? rRel.data.filter(x => !x.draft && !x.prerelease) : [])
+    .slice(0, 4);
+  for(const candidateRelease of identityReleases){
+    const identityApk = pickUniversalApk(candidateRelease.assets);
+    if(!identityApk) continue;
+    try{
+      const extracted = await packageNameFromApk(repo, identityApk);
+      if(extracted){
+        pkg = extracted;
+        pkgSource = 'release:' + candidateRelease.tag_name + '/' + identityApk.name;
+        break;
+      }
+    }catch(_){
+      // فایل خراب/غیرقابل دریافت است؛ نسخه بعدی بررسی می‌شود.
+    }
+  }
+  if(!pkg){
+    const sourceIdentity = await packageNameFromSource(repo, info.default_branch || 'main');
+    if(sourceIdentity){
+      pkg = sourceIdentity.packageName;
+      pkgSource = sourceIdentity.source;
+    }
   }
 
   const base = String(info.name || repo.split('/')[1] || '');
@@ -571,6 +734,7 @@ async function fetchRepoData(rawLink){
     description: info.description || '',
     iconUrl: icon,
     packageName: pkg || '',
+    packageNameSource: pkgSource,
     github: repo,
     website: (info.homepage || '').trim(),
     email: '',
@@ -604,10 +768,13 @@ function catalogToJson(c){
 }
 function appObj(d){ // آبجکت تمیز برای ذخیره در کاتالوگ
   const o = {id:d.id, name:d.name, github:d.github};
-  for(const k of ['developer','category','description','iconUrl','packageName','website','email','telegram']){
+  for(const k of ['developer','category','description','iconUrl','packageName','packageNameSource','website','email','telegram']){
     const v = String(d[k] || '').trim();
     if(v) o[k] = v;
   }
+  const mirrors = Array.isArray(d.downloadMirrors) ? d.downloadMirrors : String(d.downloadMirrors||'').split(/\r?\n/);
+  o.downloadMirrors = [...new Set(mirrors.map(v => String(v||'').trim()).filter(v => v.startsWith('https://') && /\{(owner|repo|tag|asset)\}/.test(v)))];
+  if(!o.downloadMirrors.length) delete o.downloadMirrors;
   return o;
 }
 function findExisting(apps, d){
@@ -781,7 +948,7 @@ function renderApps(){
 }
 
 function openAppModal(existing){
-  const d = existing ? {...existing} : {id:'',name:'',github:'',developer:'',category:'',description:'',iconUrl:'',packageName:'',website:'',email:'',telegram:''};
+  const d = existing ? {...existing} : {id:'',name:'',github:'',developer:'',category:'',description:'',iconUrl:'',packageName:'',website:'',email:'',telegram:'',downloadMirrors:[]};
   const ov = document.createElement('div');
   ov.className = 'overlay';
   ov.innerHTML = `<div class="modal">
@@ -792,8 +959,8 @@ function openAppModal(existing){
     <div><label>category</label><input type="text" id="m-category" list="cat-options"></div></div>
     <datalist id="cat-options">${S.catalog.categories.map(c => `<option value="${escAttr(c)}">`).join('')}</datalist>
     <label>description</label><textarea id="m-description" style="min-height:70px; direction:rtl; text-align:right; font-family:inherit"></textarea>
-    <div class="row"><div><label>packageName</label><input type="text" id="m-packageName" dir="ltr"></div>
-    <div><label>id</label><input type="text" id="m-id" dir="ltr"></div></div>
+    <div class="row"><div><label>packageName (automatic; optional)</label><input type="text" id="m-packageName" dir="ltr" placeholder="از APK یا سورس استخراج می‌شود؛ نیازی به ورود دستی نیست"></div>
+    <div><label>id</label><input type="text" id="m-id" dir="ltr"></div></div>\n    <label>Download mirror templates (optional, one HTTPS URL per line; {owner}/{repo}/{tag}/{asset})</label><textarea id="m-downloadMirrors" style="min-height:70px" dir="ltr"></textarea>
     <div class="row"><div><label>iconUrl</label><input type="text" id="m-iconUrl" dir="ltr"></div>
     <div><label>website</label><input type="text" id="m-website" dir="ltr"></div></div>
     <div class="row"><div><label>email</label><input type="text" id="m-email" dir="ltr"></div>
@@ -811,6 +978,7 @@ function openAppModal(existing){
   const g = id => ov.querySelector('#' + id);
   ['github','name','developer','category','description','packageName','id','iconUrl','website','email','telegram']
     .forEach(k => { g('m-' + k).value = d[k] || ''; });
+  g('m-downloadMirrors').value = (Array.isArray(d.downloadMirrors) ? d.downloadMirrors : String(d.downloadMirrors||'').split(/\r?\n/)).join('\n');
   const close = () => ov.remove();
   g('m-cancel').onclick = close;
 
@@ -824,6 +992,7 @@ function openAppModal(existing){
         if(!g('m-' + k).value.trim() && f[k]) g('m-' + k).value = f[k];
       });
       if(!g('m-github').value.trim()) g('m-github').value = f.github;
+      if(!d.packageNameSource && f.packageNameSource) d.packageNameSource = f.packageNameSource;
       g('m-latest').textContent = f._latestTag ? `آخرین ریلیز پایدار: ${f._latestTag} (${f._latestDate||'—'})${f._apk ? ' — APK: ' + f._apk : ''}` : 'این ریپو ریلیز پایدار ندارد.';
       g('m-msg').textContent = '';
     }catch(e){ g('m-msg').textContent = 'خطا: ' + e.message; }
@@ -833,9 +1002,15 @@ function openAppModal(existing){
     const nd = {...d};
     ['github','name','developer','category','description','packageName','id','iconUrl','website','email','telegram']
       .forEach(k => nd[k] = g('m-' + k).value.trim());
+    nd.downloadMirrors = g('m-downloadMirrors').value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
+    if(nd.downloadMirrors.some(v => !v.startsWith('https://') || !/\{(owner|repo|tag|asset)\}/.test(v))){
+      g('m-msg').textContent = 'هر Mirror باید HTTPS باشد و از {owner}، {repo}، {tag} یا {asset} استفاده کند.';
+      return;
+    }
     if(!nd.github || !nd.name){ g('m-msg').textContent = 'github و name الزامی‌اند.'; return; }
     if(!repoFromUrl(nd.github)){ g('m-msg').textContent = 'آدرس گیت‌هاب نامعتبر است.'; return; }
     if(!nd.id) nd.id = repoFromUrl(nd.github).split('/')[1].toLowerCase();
+    if(nd.packageName !== String(d.packageName || '').trim()) nd.packageNameSource = 'manual';
     const clean = appObj(nd);
     const idx = S.catalog.apps.findIndex(a => a === existing || String(a.id) === String(clean.id));
     if(existing) S.catalog.apps[idx] = {...existing, ...clean};

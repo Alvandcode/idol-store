@@ -277,31 +277,47 @@ class GitHubService(private val tokenProvider: () -> String?) {
             val apks = assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
             if (apks.isEmpty()) return null
 
+            fun normalized(name: String) = name.lowercase().replace('_', '-')
+            fun isSplit(name: String): Boolean {
+                val n = normalized(name)
+                return Regex("(^|[./-])(base|split|config|feature|master)([./-]|$)").containsMatchIn(n) ||
+                    n == "base.apk" || n.startsWith("config.")
+            }
             fun architecture(name: String): String? {
-                val n = name.lowercase().replace('_', '-')
+                val n = normalized(name)
                 return when {
-                    Regex("(^|[-.])(arm64-v8a|aarch64|arm64)([-.]|$)").containsMatchIn(n) -> "arm64-v8a"
-                    Regex("(^|[-.])(armeabi-v7a|armv7|armv7a)([-.]|$)").containsMatchIn(n) -> "armeabi-v7a"
-                    Regex("(^|[-.])(armeabi)([-.]|$)").containsMatchIn(n) -> "armeabi"
-                    Regex("(^|[-.])(x86-64|x86_64|x64|amd64)([-.]|$)").containsMatchIn(n) -> "x86_64"
-                    Regex("(^|[-.])x86([- .]|$)").containsMatchIn(n) -> "x86"
+                    Regex("(^|[.-])(arm64-v8a|aarch64|arm64)([.-]|$)").containsMatchIn(n) -> "arm64-v8a"
+                    Regex("(^|[.-])(armeabi-v7a|armv7|armv7a)([.-]|$)").containsMatchIn(n) -> "armeabi-v7a"
+                    Regex("(^|[.-])armeabi([.-]|$)").containsMatchIn(n) -> "armeabi"
+                    Regex("(^|[.-])(x86-64|x86_64|x64|amd64)([.-]|$)").containsMatchIn(n) -> "x86_64"
+                    Regex("(^|[.-])x86([.-]|$)").containsMatchIn(n) -> "x86"
                     else -> null
                 }
             }
 
-            val universal = apks.filter {
+            // Split APK باید به‌صورت یک مجموعه نصب شود؛ انتخاب base.apk به‌تنهایی
+            // باعث خطای INSTALL_FAILED_MISSING_SPLIT می‌شود. تا وقتی نصب session چندفایلی
+            // فعال نشده، چنین Releaseای را به‌عنوان APK مستقل معرفی نمی‌کنیم.
+            val standalone = apks.filterNot { isSplit(it.name) }
+            if (standalone.isEmpty()) return null
+
+            val universal = standalone.filter {
                 it.name.contains("universal", ignoreCase = true) ||
-                    architecture(it.name) == null
+                    it.name.contains("fat", ignoreCase = true) ||
+                    it.name.contains("all-abi", ignoreCase = true)
             }.maxByOrNull { it.size }
+            if (universal != null) return universal
+
+            val generic = standalone.filter { architecture(it.name) == null }
+                .maxByOrNull { it.size }
+            if (generic != null) return generic
 
             for (abi in supportedAbis) {
-                val normalizedAbi = abi.lowercase()
-                val match = apks
-                    .filter { architecture(it.name) == normalizedAbi }
+                val match = standalone.filter { architecture(it.name) == abi.lowercase() }
                     .maxByOrNull { it.size }
                 if (match != null) return match
             }
-            return universal
+            return null
         }
 
         /** سازگاری قبلی برای محل‌هایی که هنوز انتخاب عمومی لازم دارند. */

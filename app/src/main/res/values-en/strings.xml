@@ -47,7 +47,7 @@
     <string name="tab_you">You</string>
 
     <string name="all_chip">All</string>
-    <string name="form_err_no_apk">This project has no universal APK in its stable release; it was not added.</string>
+    <string name="form_err_no_apk">This project has no standalone installable APK in its stable release; it may publish only a split APK set.</string>
     <string name="detail_manage_edit">Edit</string>
     <string name="detail_manage_delete">Delete</string>
     <string name="detail_delete_title">Delete project</string>
