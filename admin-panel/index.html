@@ -521,7 +521,9 @@ async function extractManifestFromApk(bytes){
     if(name==='AndroidManifest.xml'){
       if(flags&1) throw new Error('APK رمزگذاری‌شده پشتیبانی نمی‌شود');
       if(localOffset+30>bytes.length||view.getUint32(localOffset,true)!==0x04034b50) throw new Error('Local ZIP header نامعتبر است');
-      if(view.getUint16(localOffset+6,true)&1) throw new Error('APK رمزگذاری‌شده پشتیبانی نمی‌شود');\n      if(view.getUint16(localOffset+8,true)!==method) throw new Error('روش ZIP محلی و مرکزی یکسان نیست');\n      const localName=view.getUint16(localOffset+26,true);
+      if(view.getUint16(localOffset+6,true)&1) throw new Error('APK رمزگذاری‌شده پشتیبانی نمی‌شود');
+      if(view.getUint16(localOffset+8,true)!==method) throw new Error('روش ZIP محلی و مرکزی یکسان نیست');
+      const localName=view.getUint16(localOffset+26,true);
       const localExtra=view.getUint16(localOffset+28,true);
       const dataStart=localOffset+30+localName+localExtra;
       if(dataStart+compressedSize>bytes.length) throw new Error('AndroidManifest فشرده ناقص است');
@@ -974,7 +976,7 @@ function openAppModal(existing){
   const g = id => ov.querySelector('#' + id);
   ['github','name','developer','category','description','packageName','id','iconUrl','website','email','telegram']
     .forEach(k => { g('m-' + k).value = d[k] || ''; });
-  g('m-downloadMirrors').value = (d.downloadMirrors || []).join('\n');
+  g('m-downloadMirrors').value = (Array.isArray(d.downloadMirrors) ? d.downloadMirrors : String(d.downloadMirrors||'').split(/\r?\n/)).join('\n');
   const close = () => ov.remove();
   g('m-cancel').onclick = close;
 
@@ -987,7 +989,8 @@ function openAppModal(existing){
       ['name','developer','category','description','iconUrl','packageName','website','id'].forEach(k => {
         if(!g('m-' + k).value.trim() && f[k]) g('m-' + k).value = f[k];
       });
-      if(!g('m-github').value.trim()) g('m-github').value = f.github;\n      if(!d.packageNameSource && f.packageNameSource) d.packageNameSource = f.packageNameSource;
+      if(!g('m-github').value.trim()) g('m-github').value = f.github;
+      if(!d.packageNameSource && f.packageNameSource) d.packageNameSource = f.packageNameSource;
       g('m-latest').textContent = f._latestTag ? `آخرین ریلیز پایدار: ${f._latestTag} (${f._latestDate||'—'})${f._apk ? ' — APK: ' + f._apk : ''}` : 'این ریپو ریلیز پایدار ندارد.';
       g('m-msg').textContent = '';
     }catch(e){ g('m-msg').textContent = 'خطا: ' + e.message; }
@@ -1004,7 +1007,8 @@ function openAppModal(existing){
     }
     if(!nd.github || !nd.name){ g('m-msg').textContent = 'github و name الزامی‌اند.'; return; }
     if(!repoFromUrl(nd.github)){ g('m-msg').textContent = 'آدرس گیت‌هاب نامعتبر است.'; return; }
-    if(!nd.id) nd.id = repoFromUrl(nd.github).split('/')[1].toLowerCase();\n    if(nd.packageName !== String(d.packageName || '').trim()) nd.packageNameSource = 'manual';
+    if(!nd.id) nd.id = repoFromUrl(nd.github).split('/')[1].toLowerCase();
+    if(nd.packageName !== String(d.packageName || '').trim()) nd.packageNameSource = 'manual';
     const clean = appObj(nd);
     const idx = S.catalog.apps.findIndex(a => a === existing || String(a.id) === String(clean.id));
     if(existing) S.catalog.apps[idx] = {...existing, ...clean};
