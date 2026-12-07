@@ -550,6 +550,59 @@ async function packageNameFromApk(repo, asset){
   return packageNameFromAxml(manifest);
 }
 
+/* ---------------- استخراج پشتیبان از سورس عمومی ----------------
+   فقط در صورت نبود APK قابل‌تحلیل، applicationId صریح از Gradle یا package صریح
+   از Manifest متنی خوانده می‌شود. namespace به‌تنهایی هویت قطعی تلقی نمی‌شود. */
+async function packageNameFromSource(repo, defaultBranch){
+  const tree=await gh('/repos/'+repo+'/git/trees/'+encodeURIComponent(defaultBranch||'main')+'?recursive=1');
+  if(!tree.ok || !tree.data || !Array.isArray(tree.data.tree)) return null;
+  const files=tree.data.tree.filter(x=>x.type==='blob' &&
+    (/(^|\/)build\.gradle(?:\.kts)?$/i.test(x.path) || /(^|\/)src\/main\/AndroidManifest\.xml$/i.test(x.path)));
+  const rank=path=>{
+    const p=path.toLowerCase();
+    if(/^app\/build\.gradle\.kts$/.test(p)) return 0;
+    if(/^app\/build\.gradle$/.test(p)) return 1;
+    if(/\/app\/build\.gradle\.kts$/.test(p)) return 2;
+    if(/\/app\/build\.gradle$/.test(p)) return 3;
+    if(/src\/main\/androidmanifest\.xml$/.test(p)) return 4;
+    return 5;
+  };
+  const candidates=files.sort((a,b)=>rank(a.path)-rank(b.path)).slice(0,8);
+  const applicationIds=[];
+  const manifestPackages=[];
+  for(const file of candidates){
+    try{
+      const response=await fetch('https://raw.githubusercontent.com/'+repo+'/'+encodeURIComponent(defaultBranch||'main')+'/'+file.path.split('/').map(encodeURIComponent).join('/'));
+      if(!response.ok) continue;
+      const text=await response.text();
+      if(text.length>1024*1024) continue;
+      if(/build\.gradle(?:\.kts)?$/i.test(file.path)){
+        const re=/\bapplicationId\s*(?:=|\()\s*["']([^"']+)["']|\bapplicationId\s+["']([^"']+)["']/g;
+        let match;
+        while((match=re.exec(text))!==null){
+          const value=match[1]||match[2];
+          if(validPackageName(value)) applicationIds.push({value,path:file.path});
+        }
+      }else{
+        const match=/<manifest\b[^>]*\bpackage\s*=\s*["']([^"']+)["']/i.exec(text);
+        if(match&&validPackageName(match[1])) manifestPackages.push({value:match[1],path:file.path});
+      }
+    }catch(_){}
+  }
+  const appIds=[...new Set(applicationIds.map(x=>x.value))];
+  if(appIds.length===1){
+    const found=applicationIds.find(x=>x.value===appIds[0]);
+    return {packageName:appIds[0],source:'source:gradle:'+found.path};
+  }
+  if(appIds.length>1) return null;
+  const manifests=[...new Set(manifestPackages.map(x=>x.value))];
+  if(manifests.length===1){
+    const found=manifestPackages.find(x=>x.value===manifests[0]);
+    return {packageName:manifests[0],source:'source:manifest:'+found.path};
+  }
+  return null;
+}
+
 /* ---------------- آیکون: فایل آیکون در ریشه ریپو یا آواتار مالک ---------------- */
 function iconCandidates(rootEntries, info){
   const list = [];
@@ -658,6 +711,13 @@ async function fetchRepoData(rawLink){
       }
     }catch(_){
       // فایل خراب/غیرقابل دریافت است؛ نسخه بعدی بررسی می‌شود.
+    }
+  }
+  if(!pkg){
+    const sourceIdentity = await packageNameFromSource(repo, info.default_branch || 'main');
+    if(sourceIdentity){
+      pkg = sourceIdentity.packageName;
+      pkgSource = sourceIdentity.source;
     }
   }
 
