@@ -708,6 +708,9 @@ function appObj(d){ // آبجکت تمیز برای ذخیره در کاتالو
     const v = String(d[k] || '').trim();
     if(v) o[k] = v;
   }
+  const mirrors = Array.isArray(d.downloadMirrors) ? d.downloadMirrors : String(d.downloadMirrors||'').split(/\\r?\\n/);
+  o.downloadMirrors = [...new Set(mirrors.map(v => String(v||'').trim()).filter(v => v.startsWith('https://') && /\\{(owner|repo|tag|asset)\\}/.test(v)))];
+  if(!o.downloadMirrors.length) delete o.downloadMirrors;
   return o;
 }
 function findExisting(apps, d){
@@ -881,7 +884,7 @@ function renderApps(){
 }
 
 function openAppModal(existing){
-  const d = existing ? {...existing} : {id:'',name:'',github:'',developer:'',category:'',description:'',iconUrl:'',packageName:'',website:'',email:'',telegram:''};
+  const d = existing ? {...existing} : {id:'',name:'',github:'',developer:'',category:'',description:'',iconUrl:'',packageName:'',website:'',email:'',telegram:'',downloadMirrors:[]};
   const ov = document.createElement('div');
   ov.className = 'overlay';
   ov.innerHTML = `<div class="modal">
@@ -893,7 +896,7 @@ function openAppModal(existing){
     <datalist id="cat-options">${S.catalog.categories.map(c => `<option value="${escAttr(c)}">`).join('')}</datalist>
     <label>description</label><textarea id="m-description" style="min-height:70px; direction:rtl; text-align:right; font-family:inherit"></textarea>
     <div class="row"><div><label>packageName</label><input type="text" id="m-packageName" dir="ltr"></div>
-    <div><label>id</label><input type="text" id="m-id" dir="ltr"></div></div>
+    <div><label>id</label><input type="text" id="m-id" dir="ltr"></div></div>\n    <label>Download mirror templates (optional, one HTTPS URL per line; {owner}/{repo}/{tag}/{asset})</label><textarea id="m-downloadMirrors" style="min-height:70px" dir="ltr"></textarea>
     <div class="row"><div><label>iconUrl</label><input type="text" id="m-iconUrl" dir="ltr"></div>
     <div><label>website</label><input type="text" id="m-website" dir="ltr"></div></div>
     <div class="row"><div><label>email</label><input type="text" id="m-email" dir="ltr"></div>
