@@ -959,7 +959,7 @@ function openAppModal(existing){
     <div><label>category</label><input type="text" id="m-category" list="cat-options"></div></div>
     <datalist id="cat-options">${S.catalog.categories.map(c => `<option value="${escAttr(c)}">`).join('')}</datalist>
     <label>description</label><textarea id="m-description" style="min-height:70px; direction:rtl; text-align:right; font-family:inherit"></textarea>
-    <div class="row"><div><label>packageName</label><input type="text" id="m-packageName" dir="ltr"></div>
+    <div class="row"><div><label>packageName (automatic; optional)</label><input type="text" id="m-packageName" dir="ltr" placeholder="از APK یا سورس استخراج می‌شود؛ نیازی به ورود دستی نیست"></div>
     <div><label>id</label><input type="text" id="m-id" dir="ltr"></div></div>\n    <label>Download mirror templates (optional, one HTTPS URL per line; {owner}/{repo}/{tag}/{asset})</label><textarea id="m-downloadMirrors" style="min-height:70px" dir="ltr"></textarea>
     <div class="row"><div><label>iconUrl</label><input type="text" id="m-iconUrl" dir="ltr"></div>
     <div><label>website</label><input type="text" id="m-website" dir="ltr"></div></div>
