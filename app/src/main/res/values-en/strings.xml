@@ -73,10 +73,12 @@
     <string name="you_stats_updates">%1$d updates available</string>
     <string name="you_updates_title">Updates available</string>
     <string name="you_no_updates">All installed store apps are up to date.</string>
+    <string name="you_checking_updates">Checking installed app versions…</string>
+    <string name="you_update_check_failed">Could not check some apps. Please try again later.</string>
     <string name="you_history_title">Download history</string>
     <string name="you_history_empty">No successful downloads have been recorded yet.</string>
     <string name="you_history_install">Reinstall</string>
-    <string name="you_history_remove">Remove</string>
+    <string name="you_history_remove">Remove from history</string>
     <string name="you_history_clear">Clear history</string>
     <string name="you_history_meta_fmt">Version %1$s • %2$s MB</string>
 
