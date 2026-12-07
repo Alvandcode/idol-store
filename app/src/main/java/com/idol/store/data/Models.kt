@@ -31,6 +31,8 @@ data class StoreApp(
     val packageName: String? = null,
     /** منبع استخراج شناسه؛ مانند release:<tag>/<asset> یا source:gradle */
     val packageNameSource: String? = null,
+    /** الگوهای Mirror معتبر HTTPS؛ placeholders: {owner}/{repo}/{tag}/{asset} */
+    val downloadMirrors: List<String> = emptyList(),
     /** "owner/repo" یا آدرس کامل ریپو/ریلیز گیت‌هاب */
     val github: String,
     // ---- اطلاعات تماس (اختیاری؛ ادمین وارد می‌کند) ----
