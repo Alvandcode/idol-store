@@ -349,7 +349,7 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
         loadSecurityReport(force = true)
     }
 
-    /** فقط پس از وجود گزارش دقیق همین نسخه و تأیید آگاهانه کاربر دانلود را آغاز می‌کند. */
+    /** پس از تأیید آگاهانه کاربر دانلود را آغاز می‌کند؛ گزارش امنیتی صرفاً اطلاع‌رسانی است. */
     fun confirmGateDownload() {
         if (_securityLoading.value) return
         val g = _securityGate.value ?: return
