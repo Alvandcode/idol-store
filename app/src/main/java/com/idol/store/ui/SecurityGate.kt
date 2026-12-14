@@ -390,6 +390,7 @@ private fun scanScore(report: SecurityResult?): ScanScore? {
         when {
             engineIsClean(key, status) -> clean++
             status == "detection" || status == "dangerous" ||
+                status == "suspicious_content" ||
                 status == "secrets_found" || status == "vulnerabilities_found" -> threat++
             else -> error++
         }
