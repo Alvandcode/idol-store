@@ -74,8 +74,17 @@ fun SecurityResult.engineRows(): List<Pair<String, String>> {
     }
     val assets = scannedAssets.ifEmpty { assets }
     if (assets.isNotEmpty()) {
-        val bad = assets.count { it.status != null && it.status != "no_detection" }
-        rows.add("assets" to (if (bad > 0) "download_or_scan_error" else "no_detection"))
+        val states = assets.mapNotNull { it.status?.lowercase() }
+        val assetState = when {
+            states.any { it == "malware_detected" } -> "detection"
+            states.any { it == "suspicious_content" } -> "suspicious_content"
+            states.any {
+                it in setOf("scan_error", "download_or_scan_error", "not_scanned_size_limit")
+            } -> "scan_error"
+            states.isNotEmpty() && states.all { it == "no_detection" } -> "no_detection"
+            else -> "scan_error"
+        }
+        rows.add("assets" to assetState)
     }
     return rows
 }
@@ -107,11 +116,17 @@ fun SecurityResult.gateStatusFor(tag: String?, assetName: String? = null): Secur
     if (scannedTag.isNullOrBlank() || tag.isNullOrBlank() || scannedTag != tag) {
         return SecurityGateStatus.NOT_SCANNED
     }
+    var assetWarning = false
     if (!assetName.isNullOrBlank()) {
         val asset = (scannedAssets.ifEmpty { assets }).firstOrNull {
             it.name.equals(assetName, ignoreCase = true)
         } ?: return SecurityGateStatus.NOT_SCANNED
-        if (asset.status != "no_detection") return SecurityGateStatus.INCOMPLETE
+        when (asset.status?.lowercase()) {
+            "malware_detected" -> return SecurityGateStatus.DANGEROUS
+            "suspicious_content" -> assetWarning = true
+            "no_detection" -> Unit
+            else -> return SecurityGateStatus.INCOMPLETE
+        }
     }
 
     // در schema v3 وضعیت فرایند بر alias قدیمی اولویت دارد.
@@ -120,7 +135,7 @@ fun SecurityResult.gateStatusFor(tag: String?, assetName: String? = null): Secur
         "NOT_SCANNED" -> SecurityGateStatus.NOT_SCANNED
         "SCAN_ERROR" -> SecurityGateStatus.INCOMPLETE
         "ASSESSED" -> when {
-            trustFindings.isNotEmpty() || status == "warning" -> SecurityGateStatus.WARNING
+            assetWarning || trustFindings.isNotEmpty() || status == "warning" -> SecurityGateStatus.WARNING
             else -> SecurityGateStatus.ASSESSED
         }
         else -> when (status.lowercase()) {
