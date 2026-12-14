@@ -142,7 +142,7 @@ fun SecurityResult.gateStatusFor(tag: String?, assetName: String? = null): Secur
             "dangerous" -> SecurityGateStatus.DANGEROUS
             "warning" -> SecurityGateStatus.WARNING
             "incomplete", "scan_error" -> SecurityGateStatus.INCOMPLETE
-            "no_detection" -> SecurityGateStatus.ASSESSED
+            "no_detection" -> if (assetWarning) SecurityGateStatus.WARNING else SecurityGateStatus.ASSESSED
             "not_scanned" -> SecurityGateStatus.NOT_SCANNED
             else -> SecurityGateStatus.NOT_SCANNED
         }
