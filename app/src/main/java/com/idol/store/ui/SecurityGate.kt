@@ -261,15 +261,21 @@ fun SecurityGateSheet(vm: StoreViewModel) {
                         ) { Text(stringResource(R.string.sec_cancel_btn)) }
                     }
                     SecurityGateStatus.NOT_SCANNED -> {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
-                                onClick = { vm.refreshSecurityReport() },
-                                modifier = Modifier.weight(1f),
-                            ) { Text(stringResource(R.string.sec_retry_report_btn)) }
-                            OutlinedButton(
-                                onClick = { vm.cancelGate() },
-                                modifier = Modifier.weight(1f),
-                            ) { Text(stringResource(R.string.sec_cancel_btn)) }
+                                onClick = { vm.confirmGateDownload() },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(stringResource(R.string.sec_confirm_unscanned_btn)) }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OutlinedButton(
+                                    onClick = { vm.refreshSecurityReport() },
+                                    modifier = Modifier.weight(1f),
+                                ) { Text(stringResource(R.string.sec_retry_report_btn)) }
+                                OutlinedButton(
+                                    onClick = { vm.cancelGate() },
+                                    modifier = Modifier.weight(1f),
+                                ) { Text(stringResource(R.string.sec_cancel_btn)) }
+                            }
                         }
                     }
                     else -> {
@@ -384,6 +390,7 @@ private fun scanScore(report: SecurityResult?): ScanScore? {
         when {
             engineIsClean(key, status) -> clean++
             status == "detection" || status == "dangerous" ||
+                status == "suspicious_content" ||
                 status == "secrets_found" || status == "vulnerabilities_found" -> threat++
             else -> error++
         }
