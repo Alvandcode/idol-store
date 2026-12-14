@@ -353,12 +353,14 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     fun confirmGateDownload() {
         if (_securityLoading.value) return
         val g = _securityGate.value ?: return
-        val report = _security.value[g.app.id]?.takeIf { it.scannedTag == g.tag } ?: return
-        if (report.gateStatusFor(g.tag, g.asset.name) == SecurityGateStatus.NOT_SCANNED) return
+        // Security reports are advisory only. Missing, stale, incomplete or warning
+        // reports must never become an install permission gate; the user explicitly
+        // confirms continuation in the UI. A verified digest is still enforced when available.
+        val report = _security.value[g.app.id]?.takeIf { it.scannedTag == g.tag }
 
         _securityGate.value = null
-        val expectedSha256 = report.scannedAssets
-            .firstOrNull {
+        val expectedSha256 = report?.scannedAssets
+            ?.firstOrNull {
                 it.name.equals(g.asset.name, ignoreCase = true) && it.integrityVerified == true
             }
             ?.sha256
