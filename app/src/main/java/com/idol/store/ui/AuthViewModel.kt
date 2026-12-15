@@ -42,84 +42,15 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun startDeviceFlow() {
-        busy = true
-        error = null
-        deviceCode = null
-        verificationUri = null
-        viewModelScope.launch {
-            try {
-                val s = AuthManager.startDeviceFlow()
-                flow = s
-                deviceCode = s.userCode
-                verificationUri = s.verificationUri
-                busy = false
-                polling = true
-                pollLoop(s)
-            } catch (e: Exception) {
-                error = AppErrors.message(getApplication(), e)
-            } finally {
-                busy = false
-                polling = false
-            }
-        }
-    }
-
-    private suspend fun pollLoop(start: DeviceFlowStart) {
-        var interval = (start.interval.coerceAtLeast(3)).toLong()
-        val deadline = System.currentTimeMillis() + 15 * 60 * 1000
-        while (System.currentTimeMillis() < deadline) {
-            delay(interval * 1000)
-            when (val result = AuthManager.exchangeDeviceCode(BuildConfig.GITHUB_CLIENT_ID, start.deviceCode)) {
-                is ExchangeResult.Success -> {
-                    val login = try {
-                        AuthManager.validateToken(result.token).login
-                    } catch (_: Exception) { null }
-                    AuthManager.saveSession(getApplication(), result.token, login)
-                    loggedIn = true
-                    return
-                }
-                is ExchangeResult.Pending -> Unit
-                is ExchangeResult.SlowDown -> interval += 5
-                is ExchangeResult.Error -> {
-                    error = result.message.ifBlank {
-                        getApplication<Application>().getString(R.string.err_exchange_token)
-                    }
-                    return
-                }
-            }
-        }
-        error = getApplication<Application>().getString(R.string.login_code_expired)
-    }
-
-    fun loginWithToken(token: String) {
-        if (token.isBlank()) {
-            error = getApplication<Application>().getString(R.string.login_err_blank_token)
-            return
-        }
-        busy = true
-        error = null
-        viewModelScope.launch {
-            try {
-                val user = AuthManager.validateToken(token.trim())
-                AuthManager.saveSession(getApplication(), token.trim(), user.login)
-                loggedIn = true
-            } catch (e: Exception) {
-                error = AppErrors.message(getApplication(), e)
-            } finally {
-                busy = false
-            }
-        }
-    }
-
     // ---------- ورود کاربر عادی با هویت GitHub ----------
 
-    var registrationRequired by mutableStateOf(false)
+    var registrationRequired by mutableStateOf(AuthManager.pendingGithubId(application) != null)
         private set
-    var userGithubLogin by mutableStateOf<String?>(null)
+    var userGithubLogin by mutableStateOf(AuthManager.pendingUserLogin(application))
         private set
 
     fun startUserDeviceFlow() {
+        AuthManager.clearPendingUserSession(getApplication())
         registrationRequired = false
         userGithubLogin = null
         startDeviceFlow(forAdmin = false)
@@ -218,7 +149,11 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 if (UserRegistry.isGithubRegistered(id)) {
-                    if (AuthManager.promotePendingUserSession(context)) loggedIn = true
+                    if (AuthManager.promotePendingUserSession(context)) {
+                        registrationRequired = false
+                        userGithubLogin = null
+                        loggedIn = true
+                    }
                     else error = context.getString(R.string.user_registration_session_missing)
                 } else {
                     error = context.getString(R.string.user_registration_not_ready)
