@@ -197,8 +197,17 @@ object AuthManager {
                 "Secure credential migration marker failed"
             }
         }
+
+        // Purge the retired email-only session key even on devices that already
+        // completed the older migration before this GitHub-only account model.
+        if (secure.contains(KEY_LEGACY_USER_EMAIL)) {
+            check(secure.edit().remove(KEY_LEGACY_USER_EMAIL).commit()) {
+                "Retired user session cleanup failed"
+            }
+        }
         return secure
     }
+
     fun hasToken(context: Context): Boolean = !token(context).isNullOrBlank()
 
     fun token(context: Context): String? = prefs(context).getString(KEY, null)
