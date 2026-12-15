@@ -57,8 +57,6 @@ fun LoginScreen(vm: AuthViewModel, onLoggedIn: () -> Unit) {
     }
 
     var pat by remember { mutableStateOf("") }
-    var userEmail by remember { mutableStateOf("") }
-    var userToken by remember { mutableStateOf("") }
     // حالت ورود: 0 = کاربر عادی، 1 = گیت‌هاب (مدیر)
     var mode by rememberSaveable { mutableStateOf(0) }
     val context = LocalContext.current
@@ -120,13 +118,7 @@ fun LoginScreen(vm: AuthViewModel, onLoggedIn: () -> Unit) {
             Spacer(Modifier.height(20.dp))
 
             if (mode == 0) {
-                UserAuthSection(
-                    vm = vm,
-                    email = userEmail,
-                    onEmailChange = { userEmail = it },
-                    token = userToken,
-                    onTokenChange = { userToken = it },
-                )
+                UserAuthSection(vm = vm)
             } else if (vm.deviceCode == null) {
                 // ورود با کد دستگاه
                 Button(
@@ -235,15 +227,9 @@ fun LoginScreen(vm: AuthViewModel, onLoggedIn: () -> Unit) {
     }
 }
 
-/** GitHub-first user sign-in, with legacy credentials retained for existing accounts. */
+/** GitHub-first user sign-in; registration is keyed by immutable GitHub account ID. */
 @Composable
-private fun UserAuthSection(
-    vm: AuthViewModel,
-    email: String,
-    onEmailChange: (String) -> Unit,
-    token: String,
-    onTokenChange: (String) -> Unit,
-) {
+private fun UserAuthSection(vm: AuthViewModel) {
     if (vm.registrationRequired) {
         Text(
             stringResource(R.string.user_registration_needed_fmt, vm.userGithubLogin.orEmpty()),
@@ -260,6 +246,7 @@ private fun UserAuthSection(
         Spacer(Modifier.height(12.dp))
         Button(
             onClick = { vm.openGithubRegistrationIssue() },
+            enabled = !vm.busy,
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.user_registration_open_btn)) }
         OutlinedButton(
@@ -308,32 +295,6 @@ private fun UserAuthSection(
             Spacer(Modifier.height(10.dp))
             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
         }
-        Spacer(Modifier.height(22.dp))
-        Text(stringResource(R.string.user_legacy_title), fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = email,
-            onValueChange = onEmailChange,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.user_email_label)) },
-            placeholder = { Text("me@gmail.com") },
-            singleLine = true,
-        )
-        Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
-            value = token,
-            onValueChange = onTokenChange,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.user_token_label)) },
-            placeholder = { Text("a1b2c3…") },
-            singleLine = true,
-        )
-        Spacer(Modifier.height(12.dp))
-        OutlinedButton(
-            onClick = { vm.loginUser(email, token) },
-            enabled = !vm.busy,
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(R.string.user_login_btn)) }
     }
 }
 
