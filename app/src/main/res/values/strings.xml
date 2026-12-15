@@ -184,6 +184,14 @@
     <string name="login_subtitle">برای استفاده از استور وارد شوید</string>
     <string name="login_tab_user">ورود کاربران</string>
     <string name="login_tab_github">مدیر (گیت‌هاب)</string>
+    <string name="user_github_signin_btn">ورود یا ثبت‌نام با حساب GitHub</string>
+    <string name="user_registration_needed_fmt">حساب GitHub با نام %1$s هنوز در فهرست کاربران ثبت نشده است.</string>
+    <string name="user_registration_pending">برای ثبت‌نام، با همان حساب GitHub که در اپ تأیید کردی، درخواست را ارسال کن. پس از تأیید خودکار، وضعیت را دوباره بررسی کن.</string>
+    <string name="user_registration_open_btn">ارسال درخواست ثبت‌نام در GitHub</string>
+    <string name="user_registration_check_btn">بررسی وضعیت ثبت‌نام</string>
+    <string name="user_registration_not_ready">ثبت‌نام هنوز در کاتالوگ ثبت نشده است. چند لحظه بعد دوباره بررسی کن.</string>
+    <string name="user_registration_session_missing">اطلاعات نشست موقت پیدا نشد؛ ورود GitHub را دوباره انجام بده.</string>
+    <string name="user_legacy_title">ورود حساب‌های قدیمی</string>
     <string name="user_email_label">ایمیل یا جیمیل</string>
     <string name="user_token_label">توکن</string>
     <string name="user_login_btn">ورود</string>
