@@ -62,7 +62,8 @@ sealed interface ExchangeResult {
  */
 object AuthManager {
 
-    private const val FILE = "idol_auth"
+    private const val FILE = "idol_auth_secure_v2"
+    private const val LEGACY_FILE = "idol_auth"
     private const val KEY = "gh_token"
     private const val KEY_LOGIN = "gh_login"
     private const val KEY_USER_EMAIL = "user_email"
@@ -91,17 +92,25 @@ object AuthManager {
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
         )
 
-        val legacy = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        // Use a distinct legacy file name: the old implementation used the
+        // same name for encrypted storage and its unsafe plaintext fallback.
+        // Only migrate the known plaintext keys; encrypted legacy key names are
+        // opaque and are deliberately left untouched.
+        val legacy = context.getSharedPreferences(LEGACY_FILE, Context.MODE_PRIVATE)
         val legacyValues = legacy.all
-        if (legacyValues.isNotEmpty()) {
+        val knownKeys = listOf(KEY, KEY_LOGIN, KEY_USER_EMAIL)
+        val plaintextValues = knownKeys.mapNotNull { key ->
+            (legacyValues[key] as? String)?.let { key to it }
+        }
+        if (plaintextValues.isNotEmpty()) {
             val editor = secure.edit()
-            for ((key, value) in legacyValues) {
-                if (!secure.contains(key) && value is String) {
-                    editor.putString(key, value)
-                }
+            for ((key, value) in plaintextValues) {
+                if (!secure.contains(key)) editor.putString(key, value)
             }
             check(editor.commit()) { "Secure credential migration failed" }
-            check(legacy.edit().clear().commit()) { "Legacy credential cleanup failed" }
+            val cleanup = legacy.edit()
+            plaintextValues.forEach { (key, _) -> cleanup.remove(key) }
+            check(cleanup.commit()) { "Legacy credential cleanup failed" }
         }
         return secure
     }
