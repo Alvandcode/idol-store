@@ -31,7 +31,11 @@ android {
         // ⬇️ برای ورود با کد دستگاه گیت‌هاب: یک OAuth App بساز (callback = http://localhost)
         // در github.com/settings/developers و Client ID آن را اینجا بگذار.
         // تا آن موقع، ورود با توکن شخصی (PAT) در دسترس است.
-        buildConfigField("String", "GITHUB_CLIENT_ID", "\"\"")
+        // Public OAuth App client ID (not a client secret). Set via -PGITHUB_CLIENT_ID=... or env.
+        val githubClientId = (project.findProperty("GITHUB_CLIENT_ID") as String?)
+            ?: System.getenv("GITHUB_CLIENT_ID")
+            ?: ""
+        buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
         // ⬇️ ریپوی کاتالوگ برای پنل مدیریت (کامیت apps.json از داخل اپ)
         buildConfigField("String", "CATALOG_REPO", "\"Alvandcode/idol-store-catalog\"")
         buildConfigField("String", "CATALOG_PATH", "\"apps.json\"")
