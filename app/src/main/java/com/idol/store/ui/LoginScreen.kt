@@ -235,7 +235,7 @@ fun LoginScreen(vm: AuthViewModel, onLoggedIn: () -> Unit) {
     }
 }
 
-/** بخش ورود/ثبت‌نام کاربر عادی: ایمیل + توکن دستگاه‌محور */
+/** GitHub-first user sign-in, with legacy credentials retained for existing accounts. */
 @Composable
 private fun UserAuthSection(
     vm: AuthViewModel,
@@ -244,8 +244,73 @@ private fun UserAuthSection(
     token: String,
     onTokenChange: (String) -> Unit,
 ) {
-    if (vm.regCode == null) {
-        // ---- ورود با ایمیل و توکن ----
+    if (vm.registrationRequired) {
+        Text(
+            stringResource(R.string.user_registration_needed_fmt, vm.userGithubLogin.orEmpty()),
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            stringResource(R.string.user_registration_pending),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            fontSize = 12.sp,
+        )
+        Spacer(Modifier.height(12.dp))
+        Button(
+            onClick = { vm.openGithubRegistrationIssue() },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.user_registration_open_btn)) }
+        OutlinedButton(
+            onClick = { vm.checkGithubRegistration() },
+            enabled = !vm.busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (vm.busy) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            else Text(stringResource(R.string.user_registration_check_btn))
+        }
+    } else if (vm.deviceCode != null) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.login_code_prompt))
+                Spacer(Modifier.height(10.dp))
+                SelectionContainer {
+                    Text(vm.deviceCode!!, fontFamily = FontFamily.Monospace, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(stringResource(R.string.login_code_page_hint), fontSize = 13.sp)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = { vm.openVerificationPage() }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.login_open_page_btn))
+                }
+                if (vm.polling) {
+                    Spacer(Modifier.height(10.dp))
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text(stringResource(R.string.login_waiting), fontSize = 12.sp)
+                }
+                TextButton(onClick = { vm.startUserDeviceFlow() }) {
+                    Text(stringResource(R.string.login_new_code))
+                }
+            }
+        }
+    } else {
+        Button(
+            onClick = { vm.startUserDeviceFlow() },
+            enabled = !vm.busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.user_github_signin_btn)) }
+        if (vm.busy) {
+            Spacer(Modifier.height(10.dp))
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+        }
+        Spacer(Modifier.height(22.dp))
+        Text(stringResource(R.string.user_legacy_title), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = email,
             onValueChange = onEmailChange,
@@ -264,102 +329,11 @@ private fun UserAuthSection(
             singleLine = true,
         )
         Spacer(Modifier.height(12.dp))
-        Button(
+        OutlinedButton(
             onClick = { vm.loginUser(email, token) },
             enabled = !vm.busy,
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.user_login_btn)) }
-
-        if (vm.busy) {
-            Spacer(Modifier.height(10.dp))
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-        }
-
-        Spacer(Modifier.height(20.dp))
-        Text(
-            stringResource(R.string.user_signup_title),
-            fontWeight = FontWeight.Bold,
-            fontSize = 15.sp,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            stringResource(R.string.user_signup_hint),
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(10.dp))
-        OutlinedButton(
-            onClick = { vm.prepareRegistration(email) },
-            enabled = email.isNotBlank(),
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(R.string.user_signup_btn)) }
-    } else {
-        // ---- کد و توکن ساخته شد: نمایش + ارسال درخواست ----
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                Modifier.padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    stringResource(R.string.user_code_title),
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(10.dp))
-                SelectionContainer {
-                    Text(
-                        vm.regCode!!,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    stringResource(R.string.user_token_show),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(6.dp))
-                SelectionContainer {
-                    Text(
-                        vm.regToken!!,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    stringResource(R.string.user_token_note),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(14.dp))
-                Button(
-                    onClick = { vm.openRegistrationIssue() },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.user_send_btn)) }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    stringResource(R.string.user_send_hint),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(8.dp))
-                TextButton(onClick = { vm.resetRegistration() }) {
-                    Text(stringResource(R.string.user_signup_again))
-                }
-            }
-        }
     }
 }
 
