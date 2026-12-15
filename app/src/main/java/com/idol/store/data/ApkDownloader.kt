@@ -1,6 +1,8 @@
 package com.idol.store.data
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +19,15 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+
+internal fun matchesSignerCertificates(expected: List<String>, actual: Set<String>): Boolean {
+    if (expected.isEmpty()) return true
+    val normalizedExpected = expected.map { it.trim().lowercase() }
+    if (normalizedExpected.any { !it.matches(Regex("[0-9a-f]{64}")) }) return false
+    if (normalizedExpected.toSet().size != normalizedExpected.size) return false
+    val normalizedActual = actual.map { it.trim().lowercase() }.toSet()
+    return normalizedActual.isNotEmpty() && normalizedActual == normalizedExpected.toSet()
+}
 
 sealed interface DownloadState {
     data object Idle : DownloadState
@@ -59,6 +70,7 @@ object ApkDownloader {
         fileName: String,
         expectedSha256: String? = null,
         fallbackUrls: List<String> = emptyList(),
+        expectedSignerCertSha256: List<String> = emptyList(),
     ) {
         synchronized(jobs) {
             if (jobs.containsKey(key)) return
@@ -86,8 +98,8 @@ object ApkDownloader {
                         repeat(2) { attempt ->
                             if (completed) return@repeat
                             try {
-                                downloadFromSource(context, source, file, expectedSha256, key)
-                                validateApk(context, file)
+                                downloadFromSource(context, source, file, expectedSha256, key, expectedSignerCertSha256)
+                                validateApk(context, file, expectedSignerCertSha256)
                                 completed = true
                             } catch (e: Exception) {
                                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -129,6 +141,7 @@ object ApkDownloader {
         file: File,
         expectedSha256: String?,
         key: String,
+        expectedSignerCertSha256: List<String>,
     ) {
         val resumeFrom = if (file.exists()) file.length() else 0L
         val requestBuilder = Request.Builder()
@@ -140,7 +153,7 @@ object ApkDownloader {
         client.newCall(requestBuilder.build()).execute().use { response ->
             if (response.code == 416) {
                 verifySha256(file, expectedSha256)
-                validateApk(context, file)
+                validateApk(context, file, expectedSignerCertSha256)
                 return
             }
             if (response.code != 200 && response.code != 206) {
@@ -190,7 +203,11 @@ object ApkDownloader {
         verifySha256(file, expectedSha256)
     }
 
-    private fun validateApk(context: Context, file: File) {
+    private fun validateApk(
+        context: Context,
+        file: File,
+        expectedSignerCertSha256: List<String> = emptyList(),
+    ) {
         if (!file.isFile || file.length() < 22L) {
             file.delete()
             throw IOException("فایل دریافتی APK معتبر یا کامل نیست")
@@ -205,6 +222,34 @@ object ApkDownloader {
             file.delete()
             throw IOException("AndroidManifest معتبر در APK پیدا نشد")
         }
+        if (expectedSignerCertSha256.isNotEmpty()) {
+            val actualSigners = signerCertificateSha256(context, file)
+            if (!matchesSignerCertificates(expectedSignerCertSha256, actualSigners)) {
+                file.delete()
+                throw IOException("گواهی امضای APK با گزارش اسکن همان نسخه مطابقت ندارد")
+            }
+        }
+    }
+
+    private fun signerCertificateSha256(context: Context, file: File): Set<String> {
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            PackageManager.GET_SIGNATURES
+        }
+        val info = context.packageManager.getPackageArchiveInfo(file.absolutePath, flags)
+            ?: return emptySet()
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.signingInfo?.apkContentsSigners?.toList().orEmpty()
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures?.toList().orEmpty()
+        }
+        return signatures.map { signature ->
+            MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
+                .joinToString("") { "%02x".format(it) }
+        }.toSet()
     }
 
     private fun verifySha256(file: File, expectedSha256: String?) {
