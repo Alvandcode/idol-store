@@ -70,13 +70,24 @@ sealed interface ExchangeResult {
  * 2) توکن دسترسی شخصی (PAT)
  * توکن به‌صورت رمزنگاری‌شده ذخیره می‌شود.
  */
+/**
+ * Fail-closed guard for migration from the old mixed encrypted/plaintext preferences file.
+ */
+internal fun shouldAbortLegacyCredentialMigration(
+    legacyEncryptedReadable: Boolean,
+    rawLegacyFileHasEntries: Boolean,
+    plaintextValuesFound: Boolean,
+    encryptedReadFailed: Boolean,
+): Boolean = encryptedReadFailed ||
+    (!legacyEncryptedReadable && rawLegacyFileHasEntries && !plaintextValuesFound)
+
 object AuthManager {
 
     private const val FILE = "idol_auth_secure_v2"
     private const val LEGACY_FILE = "idol_auth"
     private const val KEY = "gh_token"
     private const val KEY_LOGIN = "gh_login"
-    private const val KEY_USER_EMAIL = "user_email"
+    private const val KEY_LEGACY_USER_EMAIL = "user_email"
     private const val KEY_LEGACY_MIGRATION_DONE = "legacy_credentials_migrated_v1"
     private const val KEY_GITHUB_ID = "github_user_id"
     private const val KEY_PENDING_TOKEN = "pending_github_token"
@@ -116,11 +127,10 @@ object AuthManager {
         )
 
         if (!secure.getBoolean(KEY_LEGACY_MIGRATION_DONE, false)) {
-            // The previous release used this same legacy filename for both
-            // EncryptedSharedPreferences and a plaintext fallback. First try to
-            // open it with the original encryption scheme; only if that yields no
-            // readable known keys, inspect it as ordinary SharedPreferences.
-            val knownKeys = listOf(KEY, KEY_LOGIN, KEY_USER_EMAIL)
+            // The previous app version used this filename for encrypted credentials
+            // and, in some installations, a plaintext fallback. Do not silently
+            // complete migration if an existing store cannot be interpreted.
+            val knownKeys = listOf(KEY, KEY_LOGIN, KEY_LEGACY_USER_EMAIL)
             val legacyEncrypted = try {
                 EncryptedSharedPreferences.create(
                     context, LEGACY_FILE, masterKey,
@@ -130,51 +140,71 @@ object AuthManager {
             } catch (_: Exception) {
                 null
             }
+
+            var encryptedReadFailed = false
             val encryptedValues = legacyEncrypted?.let { oldSecure ->
                 knownKeys.mapNotNull { key ->
                     try {
                         oldSecure.getString(key, null)?.let { key to it }
                     } catch (_: Exception) {
+                        encryptedReadFailed = true
                         null
                     }
                 }
             }.orEmpty()
-    
-            // Also inspect the raw view: the old fallback could have written
-            // plaintext keys into the same file after an earlier encrypted session.
+
             val legacyPlain = context.getSharedPreferences(LEGACY_FILE, Context.MODE_PRIVATE)
+            val rawLegacyHasEntries = legacyPlain.all.isNotEmpty()
             val plaintextValues = knownKeys.mapNotNull { key ->
                 (legacyPlain.all[key] as? String)?.let { key to it }
             }
-            // Prefer correctly decrypted values if both representations exist.
-            val valuesToMigrate = (encryptedValues + plaintextValues).distinctBy { it.first }
-    
+            val plaintextAdminCredentialsFound =
+                plaintextValues.any { it.first != KEY_LEGACY_USER_EMAIL }
+
+            check(!shouldAbortLegacyCredentialMigration(
+                legacyEncryptedReadable = legacyEncrypted != null,
+                rawLegacyFileHasEntries = rawLegacyHasEntries,
+                plaintextValuesFound = plaintextAdminCredentialsFound,
+                encryptedReadFailed = encryptedReadFailed,
+            )) { "Legacy credentials exist but could not be read safely" }
+
+            // Only the owner's/admin's GitHub token and login are migrated.
+            // The retired email/device-token user system is intentionally discarded.
+            val valuesToMigrate = (encryptedValues + plaintextValues)
+                .filter { it.first != KEY_LEGACY_USER_EMAIL }
+                .distinctBy { it.first }
+
             if (valuesToMigrate.isNotEmpty()) {
                 val editor = secure.edit()
                 for ((key, value) in valuesToMigrate) {
                     if (!secure.contains(key)) editor.putString(key, value)
                 }
-                editor.putBoolean(KEY_LEGACY_MIGRATION_DONE, true)
                 check(editor.commit()) { "Secure credential migration failed" }
-    
-                // Remove only keys that were actually read and copied, and only
-                // after the encrypted destination has committed successfully.
-                if (encryptedValues.isNotEmpty()) {
-                    val cleanup = legacyEncrypted!!.edit()
-                    encryptedValues.forEach { (key, _) -> cleanup.remove(key) }
-                    cleanup.commit()
-                }
-                if (plaintextValues.isNotEmpty()) {
-                    val cleanup = legacyPlain.edit()
-                    plaintextValues.forEach { (key, _) -> cleanup.remove(key) }
-                    cleanup.commit()
-                }
-            } else {
-                check(secure.edit().putBoolean(KEY_LEGACY_MIGRATION_DONE, true).commit()) {
-                    "Secure credential migration marker failed"
-                }
             }
+
+            // Remove every retired key only after the secure destination is committed.
+            // The legacy user email is purged, never copied into the active session.
+            if (legacyEncrypted != null) {
+                val cleanup = legacyEncrypted.edit()
+                knownKeys.forEach { cleanup.remove(it) }
+                check(cleanup.commit()) { "Encrypted legacy credential cleanup failed" }
             }
+            val plaintextCleanup = legacyPlain.edit()
+            knownKeys.forEach { plaintextCleanup.remove(it) }
+            check(plaintextCleanup.commit()) { "Plaintext legacy credential cleanup failed" }
+
+            check(secure.edit().putBoolean(KEY_LEGACY_MIGRATION_DONE, true).commit()) {
+                "Secure credential migration marker failed"
+            }
+        }
+
+        // Purge the retired email-only session key even on devices that already
+        // completed the older migration before this GitHub-only account model.
+        if (secure.contains(KEY_LEGACY_USER_EMAIL)) {
+            check(secure.edit().remove(KEY_LEGACY_USER_EMAIL).commit()) {
+                "Retired user session cleanup failed"
+            }
+        }
         return secure
     }
 
@@ -198,7 +228,7 @@ object AuthManager {
         val editor = prefs(context).edit()
             .putString(KEY, token)
             .putString(KEY_LOGIN, login)
-            .remove(KEY_USER_EMAIL)
+            .remove(KEY_LEGACY_USER_EMAIL)
             .remove(KEY_REFRESH_TOKEN)
             .remove(KEY_ACCESS_EXPIRES_AT)
             .remove(KEY_REFRESH_EXPIRES_AT)
@@ -324,7 +354,7 @@ object AuthManager {
             .putString(KEY, token)
             .putString(KEY_LOGIN, login)
             .putLong(KEY_GITHUB_ID, id)
-            .remove(KEY_USER_EMAIL)
+            .remove(KEY_LEGACY_USER_EMAIL)
         secure.getString(KEY_PENDING_REFRESH_TOKEN, null)?.let { editor.putString(KEY_REFRESH_TOKEN, it) }
             ?: editor.remove(KEY_REFRESH_TOKEN)
         val accessExpiry = secure.getLong(KEY_PENDING_ACCESS_EXPIRES_AT, 0L)
@@ -365,24 +395,15 @@ object AuthManager {
 
     fun clear(context: Context) {
         prefs(context).edit()
-            .remove(KEY).remove(KEY_LOGIN).remove(KEY_USER_EMAIL).remove(KEY_GITHUB_ID)
+            .remove(KEY).remove(KEY_LOGIN).remove(KEY_LEGACY_USER_EMAIL).remove(KEY_GITHUB_ID)
             .remove(KEY_REFRESH_TOKEN).remove(KEY_ACCESS_EXPIRES_AT).remove(KEY_REFRESH_EXPIRES_AT)
             .remove(KEY_PENDING_TOKEN).remove(KEY_PENDING_LOGIN).remove(KEY_PENDING_ID)
             .remove(KEY_PENDING_REFRESH_TOKEN).remove(KEY_PENDING_ACCESS_EXPIRES_AT).remove(KEY_PENDING_REFRESH_EXPIRES_AT)
             .apply()
     }
 
-    // ---------- نشست کاربر عادی (ایمیل + توکن دستگاه‌محور) ----------
-
-    fun saveUserSession(context: Context, email: String) {
-        prefs(context).edit().putString(KEY_USER_EMAIL, email).apply()
-    }
-
-    /** ایمیل کاربر عادی (اگر با توکن وارد شده باشد) */
-    fun userEmail(context: Context): String? = prefs(context).getString(KEY_USER_EMAIL, null)
-
-    /** آیا کاربر با هر روشی (گیت‌هاب یا کاربر عادی) وارد شده؟ */
-    fun hasSession(context: Context): Boolean = hasToken(context) || !userEmail(context).isNullOrBlank()
+    /** A valid session always has a GitHub access token. */
+    fun hasSession(context: Context): Boolean = hasToken(context)
 
     // ---------- Device Flow ----------
 
