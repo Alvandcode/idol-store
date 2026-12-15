@@ -267,6 +267,15 @@ object AuthManager {
         nextAccess
     } }
 
+    /** Update verified identity metadata without discarding an existing refresh-token pair. */
+    fun updateSessionIdentity(context: Context, login: String, githubId: Long) {
+        require(githubId > 0)
+        check(prefs(context).edit()
+            .putString(KEY_LOGIN, login)
+            .putLong(KEY_GITHUB_ID, githubId)
+            .commit()) { "Secure identity update failed" }
+    }
+
     /** Pending user credentials are encrypted too, but do not create an active session. */
     fun savePendingUserSession(
         context: Context,
@@ -307,18 +316,24 @@ object AuthManager {
         val token = secure.getString(KEY_PENDING_TOKEN, null) ?: return false
         val login = secure.getString(KEY_PENDING_LOGIN, null) ?: return false
         val id = secure.getLong(KEY_PENDING_ID, 0L).takeIf { it > 0 } ?: return false
-        val secure = prefs(context)
-        val refresh = secure.getString(KEY_PENDING_REFRESH_TOKEN, null)
+        val editor = secure.edit()
+            .putString(KEY, token)
+            .putString(KEY_LOGIN, login)
+            .putLong(KEY_GITHUB_ID, id)
+            .remove(KEY_USER_EMAIL)
+        secure.getString(KEY_PENDING_REFRESH_TOKEN, null)?.let { editor.putString(KEY_REFRESH_TOKEN, it) }
+            ?: editor.remove(KEY_REFRESH_TOKEN)
         val accessExpiry = secure.getLong(KEY_PENDING_ACCESS_EXPIRES_AT, 0L)
         val refreshExpiry = secure.getLong(KEY_PENDING_REFRESH_EXPIRES_AT, 0L)
-        val now = System.currentTimeMillis()
-        saveSession(
-            context, token, login, id, refresh,
-            if (accessExpiry > now) (accessExpiry - now) / 1000L else null,
-            if (refreshExpiry > now) (refreshExpiry - now) / 1000L else null,
-        )
-        clearPendingUserSession(context)
-        return true
+        if (accessExpiry > 0L) editor.putLong(KEY_ACCESS_EXPIRES_AT, accessExpiry) else editor.remove(KEY_ACCESS_EXPIRES_AT)
+        if (refreshExpiry > 0L) editor.putLong(KEY_REFRESH_EXPIRES_AT, refreshExpiry) else editor.remove(KEY_REFRESH_EXPIRES_AT)
+        editor.remove(KEY_PENDING_TOKEN)
+            .remove(KEY_PENDING_LOGIN)
+            .remove(KEY_PENDING_ID)
+            .remove(KEY_PENDING_REFRESH_TOKEN)
+            .remove(KEY_PENDING_ACCESS_EXPIRES_AT)
+            .remove(KEY_PENDING_REFRESH_EXPIRES_AT)
+        return editor.commit()
     }
 
     fun clearPendingUserSession(context: Context) {
