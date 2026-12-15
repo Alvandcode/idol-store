@@ -132,7 +132,7 @@
         <item>1. What we collect</item>
         <item>Idol Store has no central server and stores none of your data on our side. The only data processed is: public GitHub repository and release information (name, description, icon and APK file), app install status kept only on this device, and — for GitHub sign-in — the OAuth token, which is stored exclusively in encrypted storage on the device itself.</item>
         <item>2. Account and email</item>
-        <item>For legacy accounts, only the email hash and device/token hashes are kept in users.json. New registrations use the public numeric GitHub account ID and username. The OAuth token is stored only on the device in encrypted storage and is never written to users.json.</item>
+        <item>Accounts are registered only by the immutable numeric GitHub account ID. The GitHub username is also kept for display and administration; the OAuth token is stored only in encrypted device storage and is never written to users.json.</item>
         <item>3. Network connections</item>
         <item>The app connects only to official GitHub services (api.github.com and raw.githubusercontent.com) and downloads APK files directly from GitHub servers. No data is sent to any other server or service, and your data is never used for advertising or sold.</item>
         <item>4. Notifications</item>
@@ -149,7 +149,7 @@
         <item>3. Permitted use</item>
         <item>Use of this app must comply with applicable law, GitHub terms of service and the intellectual-property rights of developers. Illegal use, attempts to bypass the registration system, or redistributing downloaded files as your own product is prohibited.</item>
         <item>4. Accounts</item>
-        <item>Legacy accounts continue using the previous email-and-device method. New accounts are registered with GitHub identity and identified by the account\'s unique numeric GitHub ID. Sharing sessions or abusing admin access may result in access revocation.</item>
+        <item>Sign-in and registration use GitHub identity and each account is identified by the account\'s unique numeric GitHub ID. The retired email-and-device-token method is no longer supported. Sharing sessions or abusing admin access may result in access revocation.</item>
         <item>5. No warranty</item>
         <item>The service is provided “as-is” with no warranty of fitness, availability or error-free operation. Downloading, installing and using any app is at your own risk. These terms may be updated with app releases; the valid version is the one shown on this page.</item>
     </string-array>
@@ -190,24 +190,6 @@
     <string name="user_registration_check_btn">Check registration status</string>
     <string name="user_registration_not_ready">The registration has not appeared in the catalog yet. Wait a moment and check again.</string>
     <string name="user_registration_session_missing">The temporary sign-in session is missing. Please sign in with GitHub again.</string>
-    <string name="user_legacy_title">Sign in to an existing legacy account</string>
-    <string name="user_email_label">Email or Gmail</string>
-    <string name="user_token_label">Token</string>
-    <string name="user_login_btn">Sign in</string>
-    <string name="user_signup_title">No account? Sign up</string>
-    <string name="user_signup_hint">Enter your email; a registration code is created. This code is bound to this device and will only be valid on it.</string>
-    <string name="user_signup_btn">Create registration code</string>
-    <string name="user_code_title">Your registration code</string>
-    <string name="user_token_show">Your token (keep it):</string>
-    <string name="user_token_note">This token only works on this device. It survives reinstalling the app, but will not work on another phone.</string>
-    <string name="user_send_btn">Send registration request</string>
-    <string name="user_send_hint">Tap to open a GitHub issue; the auto-register bot will activate the account within seconds. Then come back and sign in with your email and token.</string>
-    <string name="user_signup_again">Create another code</string>
-    <string name="err_user_bad_email">Enter a valid email</string>
-    <string name="err_user_device_bound">⛔ This device is already registered with a different email; registering or signing in with a new email is not allowed on this device</string>
-    <string name="err_user_email_bound">⛔ This email is already registered on a different device</string>
-    <string name="err_user_invalid_token">Token is wrong or does not belong to this device</string>
-    <string name="err_user_not_registered">No account found for this email and device; sign up first</string>
     <string name="login_device_btn">Sign in with GitHub device code</string>
     <string name="login_or">— or —</string>
     <string name="login_pat_label">Personal access token (PAT)</string>
