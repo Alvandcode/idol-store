@@ -148,7 +148,7 @@ buildConfigField("String", "CATALOG_URL",
 
 **الف) کد دستگاه (پیشنهادی — تجربه واقعی «Sign in with GitHub»):**
 1. در `github.com/settings/developers` یک **OAuth App** بساز و گزینه **Enable Device Flow** را فعال کن (Callback URL می‌تواند `http://localhost` باشد).
-2. مقدار عمومی Client ID را در تنظیمات مخزن GitHub به‌صورت Actions Variable با نام `GITHUB_CLIENT_ID` ثبت کن. برای بیلد محلی نیز می‌توانی از `-PGITHUB_CLIENT_ID=...` یا متغیر محیطی استفاده کنی.
+2. مقدار عمومی Client ID را در تنظیمات مخزن GitHub به‌صورت Actions Variable با نام `IDOL_GITHUB_CLIENT_ID` ثبت کن؛ Workflow آن را به متغیر Gradle یعنی `GITHUB_CLIENT_ID` منتقل می‌کند. برای بیلد محلی نیز می‌توانی از `-PGITHUB_CLIENT_ID=...` یا متغیر محیطی استفاده کنی. Client Secret را داخل اپ یا مخزن قرار نده.
 3. کاربر کد یک‌بارمصرف را در `github.com/login/device` وارد می‌کند.
 4. اگر شناسه عددی GitHub او در `users.json` نباشد، اپ Issue ثبت‌نام باز می‌کند. Issue باید با همان حساب تأییدشده ارسال شود؛ Workflow شناسه صاحب Issue را از رویداد معتبر GitHub می‌گیرد و با شناسه مورد انتظار اپ تطبیق می‌دهد.
 5. پس از ثبت خودکار، کاربر در اپ «بررسی وضعیت ثبت‌نام» را می‌زند. توکن تا آن زمان در فضای رمزنگاری‌شده موقت می‌ماند و نشست فعال نمی‌شود.
