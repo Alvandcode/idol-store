@@ -111,6 +111,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                                     registrationRequired = false
                                     userGithubLogin = null
                                     loggedIn = true
+                                } else {
+                                    error = getApplication<Application>().getString(R.string.user_registration_session_missing)
                                 }
                             }
                         }
