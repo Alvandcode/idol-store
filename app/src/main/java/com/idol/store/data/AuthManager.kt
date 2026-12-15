@@ -73,17 +73,37 @@ object AuthManager {
 
     // ---------- ذخیره توکن ----------
 
-    private fun prefs(context: Context): SharedPreferences = try {
+    /**
+     * Secure token storage. Never downgrade to plaintext preferences.
+     *
+     * One-time migration: if an older app version stored credentials in the
+     * plaintext preferences fallback, copy supported string values into the
+     * encrypted store and clear the legacy file only after a successful commit.
+     * If encryption is unavailable, fail closed rather than exposing tokens.
+     */
+    private fun prefs(context: Context): SharedPreferences {
         val masterKey = MasterKey.Builder(context)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build()
-        EncryptedSharedPreferences.create(
+        val secure = EncryptedSharedPreferences.create(
             context, FILE, masterKey,
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
         )
-    } catch (_: Exception) {
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+        val legacy = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val legacyValues = legacy.all
+        if (legacyValues.isNotEmpty()) {
+            val editor = secure.edit()
+            for ((key, value) in legacyValues) {
+                if (!secure.contains(key) && value is String) {
+                    editor.putString(key, value)
+                }
+            }
+            check(editor.commit()) { "Secure credential migration failed" }
+            check(legacy.edit().clear().commit()) { "Legacy credential cleanup failed" }
+        }
+        return secure
     }
 
     fun hasToken(context: Context): Boolean = !token(context).isNullOrBlank()
