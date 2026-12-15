@@ -35,6 +35,7 @@ android {
         val githubClientId = (project.findProperty("GITHUB_CLIENT_ID") as String?)
             ?: System.getenv("GITHUB_CLIENT_ID")
             ?: ""
+        require(githubClientId.isBlank() || githubClientId.matches(Regex("[A-Za-z0-9._-]{1,128}"))) { "Invalid GITHUB_CLIENT_ID format" }
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
         // ⬇️ ریپوی کاتالوگ برای پنل مدیریت (کامیت apps.json از داخل اپ)
         buildConfigField("String", "CATALOG_REPO", "\"Alvandcode/idol-store-catalog\"")
