@@ -137,7 +137,7 @@ object AuthManager {
             // legacy representation that was successfully read.
             if (encryptedValues.isNotEmpty()) {
                 val cleanup = legacyEncrypted!!.edit()
-                knownKeys.forEach { cleanup.remove(it) }
+                encryptedValues.forEach { (key, _) -> cleanup.remove(key) }
                 cleanup.commit()
             } else if (legacyPlain != null) {
                 val cleanup = legacyPlain.edit()
