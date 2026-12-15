@@ -134,7 +134,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         val login = AuthManager.pendingUserLogin(context) ?: return
         val id = AuthManager.pendingGithubId(context) ?: return
         val title = java.net.URLEncoder.encode("[register] Idol Store", "UTF-8")
-        val bodyText = "Requested GitHub account ID: $id\\nRequested GitHub login: $login"
+        val bodyText = "Requested GitHub account ID: $id\nRequested GitHub login: $login"
         val body = java.net.URLEncoder.encode(bodyText, "UTF-8")
         val url = "https://github.com/${BuildConfig.REGISTRY_ISSUE_REPO}/issues/new?title=$title&body=$body"
         try {
