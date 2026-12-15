@@ -200,38 +200,4 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // Legacy email + device-token login remains available for existing accounts.
-    fun loginUser(email: String, token: String) {
-        val app = getApplication<Application>()
-        if (!UserRegistry.isValidEmail(email)) {
-            error = app.getString(R.string.err_user_bad_email)
-            return
-        }
-        if (token.isBlank()) {
-            error = app.getString(R.string.err_user_invalid_token)
-            return
-        }
-        busy = true
-        error = null
-        viewModelScope.launch {
-            try {
-                when (val result = UserRegistry.checkLogin(app, email, token)) {
-                    is UserRegistry.AuthResult.Success -> {
-                        AuthManager.saveUserSession(app, result.email)
-                        loggedIn = true
-                    }
-                    UserRegistry.AuthResult.DeviceBoundToOtherEmail ->
-                        error = app.getString(R.string.err_user_device_bound)
-                    UserRegistry.AuthResult.EmailBoundToOtherDevice ->
-                        error = app.getString(R.string.err_user_email_bound)
-                    UserRegistry.AuthResult.InvalidToken ->
-                        error = app.getString(R.string.err_user_invalid_token)
-                    UserRegistry.AuthResult.NotRegistered ->
-                        error = app.getString(R.string.err_user_not_registered)
-                }
-            } finally {
-                busy = false
-            }
-        }
-    }
 }
