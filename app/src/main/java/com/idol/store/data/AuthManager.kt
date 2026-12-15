@@ -7,6 +7,8 @@ import androidx.security.crypto.MasterKey
 import com.idol.store.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.FormBody
@@ -36,6 +38,9 @@ data class DeviceCodeResponse(
 @Serializable
 data class AccessTokenResponse(
     @kotlinx.serialization.SerialName("access_token") val accessToken: String? = null,
+    @kotlinx.serialization.SerialName("refresh_token") val refreshToken: String? = null,
+    @kotlinx.serialization.SerialName("expires_in") val expiresIn: Long? = null,
+    @kotlinx.serialization.SerialName("refresh_token_expires_in") val refreshTokenExpiresIn: Long? = null,
     val error: String? = null,
     @kotlinx.serialization.SerialName("error_description") val errorDescription: String? = null,
 )
@@ -48,7 +53,12 @@ data class DeviceFlowStart(
 )
 
 sealed interface ExchangeResult {
-    data class Success(val token: String) : ExchangeResult
+    data class Success(
+        val token: String,
+        val refreshToken: String? = null,
+        val expiresInSeconds: Long? = null,
+        val refreshTokenExpiresInSeconds: Long? = null,
+    ) : ExchangeResult
     data object Pending : ExchangeResult
     data object SlowDown : ExchangeResult
     data class Error(val message: String) : ExchangeResult
@@ -72,6 +82,13 @@ object AuthManager {
     private const val KEY_PENDING_TOKEN = "pending_github_token"
     private const val KEY_PENDING_LOGIN = "pending_github_login"
     private const val KEY_PENDING_ID = "pending_github_id"
+    private const val KEY_REFRESH_TOKEN = "gh_refresh_token"
+    private const val KEY_ACCESS_EXPIRES_AT = "gh_access_expires_at"
+    private const val KEY_REFRESH_EXPIRES_AT = "gh_refresh_expires_at"
+    private const val KEY_PENDING_REFRESH_TOKEN = "pending_github_refresh_token"
+    private const val KEY_PENDING_ACCESS_EXPIRES_AT = "pending_github_access_expires_at"
+    private const val KEY_PENDING_REFRESH_EXPIRES_AT = "pending_github_refresh_expires_at"
+    private val refreshMutex = Mutex()
     private const val ADMIN_SCOPE = "public_repo read:user"
     private const val USER_SCOPE = "read:user"
 
@@ -168,24 +185,115 @@ object AuthManager {
     /** نام کاربری گیت‌هاب صاحب توکن (برای تشخیص ادمین) */
     fun login(context: Context): String? = prefs(context).getString(KEY_LOGIN, null)
 
-    fun saveSession(context: Context, token: String, login: String?, githubId: Long? = null) {
+    fun saveSession(
+        context: Context,
+        token: String,
+        login: String?,
+        githubId: Long? = null,
+        refreshToken: String? = null,
+        expiresInSeconds: Long? = null,
+        refreshTokenExpiresInSeconds: Long? = null,
+    ) {
+        val now = System.currentTimeMillis()
         val editor = prefs(context).edit()
             .putString(KEY, token)
             .putString(KEY_LOGIN, login)
             .remove(KEY_USER_EMAIL)
+            .remove(KEY_REFRESH_TOKEN)
+            .remove(KEY_ACCESS_EXPIRES_AT)
+            .remove(KEY_REFRESH_EXPIRES_AT)
         if (githubId != null && githubId > 0) editor.putLong(KEY_GITHUB_ID, githubId)
         else editor.remove(KEY_GITHUB_ID)
-        editor.apply()
+        if (!refreshToken.isNullOrBlank()) editor.putString(KEY_REFRESH_TOKEN, refreshToken)
+        if (expiresInSeconds != null && expiresInSeconds > 0) {
+            editor.putLong(KEY_ACCESS_EXPIRES_AT, now + expiresInSeconds * 1000L)
+        }
+        if (refreshTokenExpiresInSeconds != null && refreshTokenExpiresInSeconds > 0) {
+            editor.putLong(KEY_REFRESH_EXPIRES_AT, now + refreshTokenExpiresInSeconds * 1000L)
+        }
+        check(editor.commit()) { "Secure session save failed" }
+    }
+
+    /**
+     * Return a usable access token. Expiring OAuth tokens are refreshed shortly
+     * before expiry; GitHub rotates the refresh token, so both new values are
+     * committed atomically to EncryptedSharedPreferences.
+     */
+    suspend fun currentToken(context: Context): String? = refreshMutex.withLock {
+        val secure = prefs(context)
+        val access = secure.getString(KEY, null) ?: return@withLock null
+        val expiresAt = secure.getLong(KEY_ACCESS_EXPIRES_AT, 0L)
+        if (expiresAt == 0L || expiresAt > System.currentTimeMillis() + 5 * 60 * 1000L) {
+            return@withLock access
+        }
+        val refresh = secure.getString(KEY_REFRESH_TOKEN, null)
+            ?: throw GitHubApiException(401)
+        val refreshExpiresAt = secure.getLong(KEY_REFRESH_EXPIRES_AT, 0L)
+        if (refreshExpiresAt != 0L && refreshExpiresAt <= System.currentTimeMillis()) {
+            throw GitHubApiException(401)
+        }
+        val clientId = BuildConfig.GITHUB_CLIENT_ID
+        if (clientId.isBlank()) throw ClientIdMissingException()
+        val form = FormBody.Builder()
+            .add("client_id", clientId)
+            .add("grant_type", "refresh_token")
+            .add("refresh_token", refresh)
+            .build()
+        val request = Request.Builder()
+            .url("https://github.com/login/oauth/access_token")
+            .header("Accept", "application/json")
+            .post(form)
+            .build()
+        val parsed = client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            try { json.decodeFromString<AccessTokenResponse>(body) }
+            catch (_: Exception) { throw GitHubApiException(response.code) }
+        }
+        val nextAccess = parsed.accessToken ?: throw GitHubApiException(401)
+        val nextRefresh = parsed.refreshToken ?: refresh
+        val now = System.currentTimeMillis()
+        val editor = secure.edit()
+            .putString(KEY, nextAccess)
+            .putString(KEY_REFRESH_TOKEN, nextRefresh)
+        if (parsed.expiresIn != null && parsed.expiresIn > 0) {
+            editor.putLong(KEY_ACCESS_EXPIRES_AT, now + parsed.expiresIn * 1000L)
+        } else {
+            editor.remove(KEY_ACCESS_EXPIRES_AT)
+        }
+        if (parsed.refreshTokenExpiresIn != null && parsed.refreshTokenExpiresIn > 0) {
+            editor.putLong(KEY_REFRESH_EXPIRES_AT, now + parsed.refreshTokenExpiresIn * 1000L)
+        }
+        check(editor.commit()) { "Secure token rotation failed" }
+        nextAccess
     }
 
     /** Pending user credentials are encrypted too, but do not create an active session. */
-    fun savePendingUserSession(context: Context, token: String, login: String, githubId: Long) {
+    fun savePendingUserSession(
+        context: Context,
+        token: String,
+        login: String,
+        githubId: Long,
+        refreshToken: String? = null,
+        expiresInSeconds: Long? = null,
+        refreshTokenExpiresInSeconds: Long? = null,
+    ) {
         require(githubId > 0)
-        prefs(context).edit()
+        val now = System.currentTimeMillis()
+        val editor = prefs(context).edit()
             .putString(KEY_PENDING_TOKEN, token)
             .putString(KEY_PENDING_LOGIN, login)
             .putLong(KEY_PENDING_ID, githubId)
-            .apply()
+            .remove(KEY_PENDING_REFRESH_TOKEN)
+            .remove(KEY_PENDING_ACCESS_EXPIRES_AT)
+            .remove(KEY_PENDING_REFRESH_EXPIRES_AT)
+        if (!refreshToken.isNullOrBlank()) editor.putString(KEY_PENDING_REFRESH_TOKEN, refreshToken)
+        if (expiresInSeconds != null && expiresInSeconds > 0) {
+            editor.putLong(KEY_PENDING_ACCESS_EXPIRES_AT, now + expiresInSeconds * 1000L)
+        }
+        if (refreshTokenExpiresInSeconds != null && refreshTokenExpiresInSeconds > 0) {
+            editor.putLong(KEY_PENDING_REFRESH_EXPIRES_AT, now + refreshTokenExpiresInSeconds * 1000L)
+        }
+        check(editor.commit()) { "Secure pending session save failed" }
     }
 
     fun pendingUserLogin(context: Context): String? =
@@ -199,7 +307,16 @@ object AuthManager {
         val token = secure.getString(KEY_PENDING_TOKEN, null) ?: return false
         val login = secure.getString(KEY_PENDING_LOGIN, null) ?: return false
         val id = secure.getLong(KEY_PENDING_ID, 0L).takeIf { it > 0 } ?: return false
-        saveSession(context, token, login, id)
+        val secure = prefs(context)
+        val refresh = secure.getString(KEY_PENDING_REFRESH_TOKEN, null)
+        val accessExpiry = secure.getLong(KEY_PENDING_ACCESS_EXPIRES_AT, 0L)
+        val refreshExpiry = secure.getLong(KEY_PENDING_REFRESH_EXPIRES_AT, 0L)
+        val now = System.currentTimeMillis()
+        saveSession(
+            context, token, login, id, refresh,
+            if (accessExpiry > now) (accessExpiry - now) / 1000L else null,
+            if (refreshExpiry > now) (refreshExpiry - now) / 1000L else null,
+        )
         clearPendingUserSession(context)
         return true
     }
@@ -209,6 +326,9 @@ object AuthManager {
             .remove(KEY_PENDING_TOKEN)
             .remove(KEY_PENDING_LOGIN)
             .remove(KEY_PENDING_ID)
+            .remove(KEY_PENDING_REFRESH_TOKEN)
+            .remove(KEY_PENDING_ACCESS_EXPIRES_AT)
+            .remove(KEY_PENDING_REFRESH_EXPIRES_AT)
             .apply()
     }
 
@@ -222,7 +342,9 @@ object AuthManager {
     fun clear(context: Context) {
         prefs(context).edit()
             .remove(KEY).remove(KEY_LOGIN).remove(KEY_USER_EMAIL).remove(KEY_GITHUB_ID)
+            .remove(KEY_REFRESH_TOKEN).remove(KEY_ACCESS_EXPIRES_AT).remove(KEY_REFRESH_EXPIRES_AT)
             .remove(KEY_PENDING_TOKEN).remove(KEY_PENDING_LOGIN).remove(KEY_PENDING_ID)
+            .remove(KEY_PENDING_REFRESH_TOKEN).remove(KEY_PENDING_ACCESS_EXPIRES_AT).remove(KEY_PENDING_REFRESH_EXPIRES_AT)
             .apply()
     }
 
@@ -278,7 +400,12 @@ object AuthManager {
                 val body = resp.body?.string().orEmpty()
                 val parsed = try { json.decodeFromString<AccessTokenResponse>(body) } catch (_: Exception) { null }
                 when {
-                    parsed?.accessToken != null -> ExchangeResult.Success(parsed.accessToken)
+                    parsed?.accessToken != null -> ExchangeResult.Success(
+                        parsed.accessToken,
+                        parsed.refreshToken,
+                        parsed.expiresIn,
+                        parsed.refreshTokenExpiresIn,
+                    )
                     parsed?.error == "authorization_pending" -> ExchangeResult.Pending
                     parsed?.error == "slow_down" -> ExchangeResult.SlowDown
                     parsed?.errorDescription != null -> ExchangeResult.Error(parsed.errorDescription)
