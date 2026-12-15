@@ -130,7 +130,7 @@ fun LoginScreen(vm: AuthViewModel, onLoggedIn: () -> Unit) {
             } else if (vm.deviceCode == null) {
                 // ورود با کد دستگاه
                 Button(
-                    onClick = { vm.startDeviceFlow() },
+                    onClick = { vm.startDeviceFlow(forAdmin = true) },
                     enabled = !vm.busy,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.login_device_btn)) }
@@ -212,7 +212,7 @@ fun LoginScreen(vm: AuthViewModel, onLoggedIn: () -> Unit) {
                                 Text(stringResource(R.string.login_waiting), fontSize = 13.sp)
                             }
                         }
-                        TextButton(onClick = { vm.startDeviceFlow() }) {
+                        TextButton(onClick = { vm.startDeviceFlow(forAdmin = true) }) {
                             Text(stringResource(R.string.login_new_code))
                         }
                     }
