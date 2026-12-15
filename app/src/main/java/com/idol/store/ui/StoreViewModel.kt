@@ -375,7 +375,7 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
         val expectedSignerCertSha256 = scannedAsset
             ?.takeIf { it.integrityVerified == true && it.binary?.apkSignature == "verified" }
             ?.binary?.apkSigners
-            ?.mapNotNull { it.certificateSha256?.trim()?.lowercase() }
+            ?.map { it.certificateSha256?.trim()?.lowercase().orEmpty() }
             ?.takeIf { it.isNotEmpty() && it.all { digest -> digest.matches(Regex("[0-9a-f]{64}")) } }
             .orEmpty()
         download(g.app, g.tag, g.asset, expectedSha256, expectedSignerCertSha256)
