@@ -13,18 +13,9 @@ import okhttp3.Request
 import java.security.MessageDigest
 
 /**
- * رجیستری کاربران عادی (بدون سرور):
- *
- * - اثر انگشت دستگاه (fingerprint) از ANDROID_ID + مشخصات دستگاه ساخته می‌شود.
- * - توکنِ هر (ایمیل + دستگاه) به‌صورت قطعی (deterministic) از هش + راز برنامه ساخته می‌شود:
- *       token = SHA-256( "v1|" + emailHash + "|" + deviceHash + "|" + SECRET )
- *   پس توکن فقط روی همان دستگاهی که با آن ساخته شده معتبر است.
- * - درخواست ثبت‌نام به‌صورت یک «کد» (شامل هش ایمیل + هش دستگاه + هش توکن) در قالب Issue
- *   در ریپوی کاتالوگ باز می‌شود و یک GitHub Action آن را به users.json اضافه می‌کند.
- * - قوانین انحصاری (که Action و اپ هر دو رعایت می‌کنند):
- *       ۱) هر دستگاه فقط با یک ایمیل می‌تواند ثبت شود (دستگاهِ قبلاً ثبت‌شده با ایمیل دیگر رد می‌شود)
- *       ۲) هر ایمیل فقط روی یک دستگاه معتبر است
- * - ایمیل خام هیچ‌وقت جایی ذخیره/منتشر نمی‌شود؛ فقط هش آن (با راز برنامه).
+ * Mixed-schema user registry:
+ * - Legacy records (e/d/t/at) remain readable for existing accounts.
+ * - New accounts are matched only by immutable GitHub numeric user ID.
  */
 object UserRegistry {
 
@@ -33,25 +24,21 @@ object UserRegistry {
 
     @Serializable
     data class UserRecord(
-        /** emailHash */
-        val e: String,
-        /** deviceHash */
-        val d: String,
-        /** tokenHash */
-        val t: String,
-        /** تاریخ ثبت */
-        val at: String = "",
+        val e: String? = null,
+        val d: String? = null,
+        val t: String? = null,
+        val at: String? = null,
+        val schema: Int? = null,
+        val provider: String? = null,
+        val githubId: Long? = null,
+        val githubLogin: String? = null,
+        val registeredAt: String? = null,
     )
 
-    // ---------- اثر انگشت دستگاه ----------
-
-    /** شناسه پایدار دستگاه برای این امضای اپ (ANDROID_ID + خانواده دستگاه) */
     fun deviceFingerprint(context: Context): String {
         val androidId = try {
             Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: ""
-        } catch (_: Exception) {
-            ""
-        }
+        } catch (_: Exception) { "" }
         val raw = "$androidId|${Build.FINGERPRINT.take(64)}|${Build.MODEL}"
         return sha256(raw)
     }
@@ -62,7 +49,6 @@ object UserRegistry {
     fun emailHash(email: String): String =
         sha256("e|" + email.trim().lowercase() + "|" + BuildConfig.REG_SECRET)
 
-    /** توکن دستگاه‌محور برای (ایمیل، این دستگاه) */
     fun tokenFor(context: Context, email: String): String =
         sha256("t|" + emailHash(email) + "|" + deviceHash(context) + "|" + BuildConfig.REG_SECRET)
 
@@ -76,18 +62,11 @@ object UserRegistry {
     fun isValidEmail(email: String): Boolean =
         Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(email.trim())
 
-    // ---------- کد ثبت‌نام (برای Issue) ----------
-
-    /** کدی که در Issue ثبت‌نام قرار می‌گیرد؛ ایمیل و مشخصات خام داخلش نیست، فقط هش */
+    /** Kept only for compatibility with already-issued legacy registration tokens. */
     fun registrationCode(context: Context, email: String): String {
         val payload = json.encodeToString(
             RegistrationPayload.serializer(),
-            RegistrationPayload(
-                v = 1,
-                e = emailHash(email),
-                d = deviceHash(context),
-                t = tokenHashOf(tokenFor(context, email)),
-            ),
+            RegistrationPayload(1, emailHash(email), deviceHash(context), tokenHashOf(tokenFor(context, email))),
         )
         val b64 = android.util.Base64.encodeToString(
             payload.toByteArray(Charsets.UTF_8),
@@ -99,69 +78,47 @@ object UserRegistry {
     @Serializable
     data class RegistrationPayload(val v: Int, val e: String, val d: String, val t: String)
 
-    // ---------- خواندن رجیستری و اعتبارسنجی ----------
-
     sealed interface AuthResult {
-        /** ثبت‌نام معتبر؛ ورود موفق */
         data class Success(val email: String) : AuthResult
-
-        /** دستگاه قبلاً با ایمیل دیگری ثبت شده — ورود و ثبت‌نام جدید ممنوع */
         data object DeviceBoundToOtherEmail : AuthResult
-
-        /** ایمیل قبلاً روی دستگاه دیگری ثبت شده */
         data object EmailBoundToOtherDevice : AuthResult
-
-        /** توکن با مقدار محاسبه‌شده از دستگاه نمی‌خواند */
         data object InvalidToken : AuthResult
-
-        /** این (ایمیل + دستگاه) در رجیستری نیست */
         data object NotRegistered : AuthResult
     }
 
-    /** خواندن users.json از کاتالوگ (عمومی؛ raw) */
     suspend fun fetchRegistry(): List<UserRecord> = withContext(Dispatchers.IO) {
-        val url = BuildConfig.USER_REGISTRY_URL
-        val request = Request.Builder().url(url).build()
+        val request = Request.Builder().url(BuildConfig.USER_REGISTRY_URL).build()
         client.newCall(request).execute().use { resp ->
             if (resp.code == 404) return@use emptyList()
             if (!resp.isSuccessful) throw GitHubApiException(resp.code)
             val body = resp.body?.string().orEmpty()
-            if (body.isBlank()) emptyList()
-            else json.decodeFromString<List<UserRecord>>(body)
+            if (body.isBlank()) emptyList() else json.decodeFromString<List<UserRecord>>(body)
         }
     }
 
-    /**
-     * بررسی ورود کاربر عادی:
-     * ۱) توکن واردشده باید با توکن محاسبه‌شده از (ایمیل، این دستگاه) یکی باشد
-     * ۲) باید رکورد (ایمیل، دستگاه، توکن) در رجیستری باشد
-     * ۳) اگر دستگاه با ایمیل دیگری ثبت شده → رد قطعی
-     */
+    /** Immutable GitHub ID is the sole identity key for schema-2 accounts. */
+    suspend fun isGithubRegistered(githubId: Long): Boolean {
+        if (githubId <= 0) return false
+        return fetchRegistry().any { it.githubId == githubId && it.provider == "github" }
+    }
+
     suspend fun checkLogin(context: Context, email: String, enteredToken: String): AuthResult =
         withContext(Dispatchers.IO) {
             val trimmed = email.trim().lowercase()
             if (!isValidEmail(trimmed)) return@withContext AuthResult.NotRegistered
-
             val expectedToken = tokenFor(context, trimmed)
             if (!enteredToken.trim().equals(expectedToken, ignoreCase = true)) {
                 return@withContext AuthResult.InvalidToken
             }
-
-            val registry = try {
-                fetchRegistry()
-            } catch (_: Exception) {
+            val registry = try { fetchRegistry() } catch (_: Exception) {
                 return@withContext AuthResult.NotRegistered
             }
-
             val eHash = emailHash(trimmed)
             val dHash = deviceHash(context)
             val tHash = tokenHashOf(expectedToken)
-
-            // قانون ۱: این دستگاه قبلاً با ایمیل دیگری ثبت شده؟
-            if (registry.any { it.d == dHash && it.e != eHash }) {
+            if (registry.any { it.d == dHash && it.e != null && it.e != eHash }) {
                 return@withContext AuthResult.DeviceBoundToOtherEmail
             }
-
             val record = registry.firstOrNull { it.e == eHash }
             return@withContext when {
                 record == null -> AuthResult.NotRegistered
@@ -171,13 +128,10 @@ object UserRegistry {
             }
         }
 
-    /** آیا این دستگاه اصلاً (با هر ایمیلی) در رجیستری ثبت شده؟ (برای صفحه ثبت‌نام) */
     suspend fun isDeviceRegistered(context: Context): Boolean = withContext(Dispatchers.IO) {
         try {
             val dHash = deviceHash(context)
             fetchRegistry().any { it.d == dHash }
-        } catch (_: Exception) {
-            false
-        }
+        } catch (_: Exception) { false }
     }
 }
