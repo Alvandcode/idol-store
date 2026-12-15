@@ -67,7 +67,12 @@ object AuthManager {
     private const val KEY = "gh_token"
     private const val KEY_LOGIN = "gh_login"
     private const val KEY_USER_EMAIL = "user_email"
-    private const val SCOPE = "public_repo read:user"
+    private const val KEY_GITHUB_ID = "github_user_id"
+    private const val KEY_PENDING_TOKEN = "pending_github_token"
+    private const val KEY_PENDING_LOGIN = "pending_github_login"
+    private const val KEY_PENDING_ID = "pending_github_id"
+    private const val ADMIN_SCOPE = "public_repo read:user"
+    private const val USER_SCOPE = "read:user"
 
     private val client = OkHttpClient()
     private val json = Json { ignoreUnknownKeys = true }
@@ -122,16 +127,62 @@ object AuthManager {
     /** نام کاربری گیت‌هاب صاحب توکن (برای تشخیص ادمین) */
     fun login(context: Context): String? = prefs(context).getString(KEY_LOGIN, null)
 
-    fun saveSession(context: Context, token: String, login: String?) {
-        prefs(context).edit().putString(KEY, token).putString(KEY_LOGIN, login).apply()
+    fun saveSession(context: Context, token: String, login: String?, githubId: Long? = null) {
+        val editor = prefs(context).edit()
+            .putString(KEY, token)
+            .putString(KEY_LOGIN, login)
+            .remove(KEY_USER_EMAIL)
+        if (githubId != null && githubId > 0) editor.putLong(KEY_GITHUB_ID, githubId)
+        else editor.remove(KEY_GITHUB_ID)
+        editor.apply()
     }
+
+    /** Pending user credentials are encrypted too, but do not create an active session. */
+    fun savePendingUserSession(context: Context, token: String, login: String, githubId: Long) {
+        require(githubId > 0)
+        prefs(context).edit()
+            .putString(KEY_PENDING_TOKEN, token)
+            .putString(KEY_PENDING_LOGIN, login)
+            .putLong(KEY_PENDING_ID, githubId)
+            .apply()
+    }
+
+    fun pendingUserLogin(context: Context): String? =
+        prefs(context).getString(KEY_PENDING_LOGIN, null)
+
+    fun pendingGithubId(context: Context): Long? =
+        prefs(context).getLong(KEY_PENDING_ID, 0L).takeIf { it > 0 }
+
+    fun promotePendingUserSession(context: Context): Boolean {
+        val secure = prefs(context)
+        val token = secure.getString(KEY_PENDING_TOKEN, null) ?: return false
+        val login = secure.getString(KEY_PENDING_LOGIN, null) ?: return false
+        val id = secure.getLong(KEY_PENDING_ID, 0L).takeIf { it > 0 } ?: return false
+        saveSession(context, token, login, id)
+        clearPendingUserSession(context)
+        return true
+    }
+
+    fun clearPendingUserSession(context: Context) {
+        prefs(context).edit()
+            .remove(KEY_PENDING_TOKEN)
+            .remove(KEY_PENDING_LOGIN)
+            .remove(KEY_PENDING_ID)
+            .apply()
+    }
+
+    fun githubId(context: Context): Long? =
+        prefs(context).getLong(KEY_GITHUB_ID, 0L).takeIf { it > 0 }
 
     fun saveToken(context: Context, token: String) {
         prefs(context).edit().putString(KEY, token).apply()
     }
 
     fun clear(context: Context) {
-        prefs(context).edit().remove(KEY).remove(KEY_USER_EMAIL).apply()
+        prefs(context).edit()
+            .remove(KEY).remove(KEY_LOGIN).remove(KEY_USER_EMAIL).remove(KEY_GITHUB_ID)
+            .remove(KEY_PENDING_TOKEN).remove(KEY_PENDING_LOGIN).remove(KEY_PENDING_ID)
+            .apply()
     }
 
     // ---------- نشست کاربر عادی (ایمیل + توکن دستگاه‌محور) ----------
@@ -148,14 +199,14 @@ object AuthManager {
 
     // ---------- Device Flow ----------
 
-    suspend fun startDeviceFlow(): DeviceFlowStart = withContext(Dispatchers.IO) {
+    suspend fun startDeviceFlow(forAdmin: Boolean = true): DeviceFlowStart = withContext(Dispatchers.IO) {
         val clientId = BuildConfig.GITHUB_CLIENT_ID
         if (clientId.isBlank()) {
             throw ClientIdMissingException()
         }
         val form = FormBody.Builder()
             .add("client_id", clientId)
-            .add("scope", SCOPE)
+            .add("scope", if (forAdmin) ADMIN_SCOPE else USER_SCOPE)
             .build()
         val request = Request.Builder()
             .url("https://github.com/login/device/code")
