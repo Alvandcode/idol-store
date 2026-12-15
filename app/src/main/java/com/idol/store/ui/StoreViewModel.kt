@@ -171,7 +171,7 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
                     AuthManager.currentToken(app)?.let { tok ->
                         try {
                             val user = gh.validateToken(tok)
-                            AuthManager.saveSession(app, tok, user.login, user.id)
+                            AuthManager.updateSessionIdentity(app, user.login, user.id)
                             currentLogin = user.login
                         } catch (_: Exception) {
                         }
