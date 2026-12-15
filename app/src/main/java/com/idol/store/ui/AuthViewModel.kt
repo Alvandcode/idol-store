@@ -49,6 +49,14 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     var userGithubLogin by mutableStateOf(AuthManager.pendingUserLogin(application))
         private set
 
+    fun resetRegistration() {
+        error = null
+        deviceCode = null
+        verificationUri = null
+        registrationRequired = AuthManager.pendingGithubId(getApplication()) != null
+        userGithubLogin = AuthManager.pendingUserLogin(getApplication())
+    }
+
     fun startUserDeviceFlow() {
         AuthManager.clearPendingUserSession(getApplication())
         registrationRequired = false
