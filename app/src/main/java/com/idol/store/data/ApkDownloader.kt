@@ -18,6 +18,17 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
+/**
+ * Only HTTPS URLs with a real host are valid download transports.
+ * Used for both the initial source and the final URL after redirects.
+ */
+internal fun isHttpsDownloadUrl(raw: String): Boolean = try {
+    val uri = java.net.URI(raw.trim())
+    uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()
+} catch (_: Exception) {
+    false
+}
+
 sealed interface DownloadState {
     data object Idle : DownloadState
     data class Downloading(val progress: Int) : DownloadState
@@ -43,7 +54,7 @@ object ApkDownloader {
         .writeTimeout(180, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .followRedirects(true)
-        .followSslRedirects(true)
+        .followSslRedirects(false)
         .build()
 
     private val scope = CoroutineScope(Dispatchers.IO)
@@ -75,7 +86,7 @@ object ApkDownloader {
                     val file = File(dir, safeName)
                     val sources = (listOf(url) + fallbackUrls)
                         .map { it.trim() }
-                        .filter { it.startsWith("https://", ignoreCase = true) }
+                        .filter(::isHttpsDownloadUrl)
                         .distinct()
                     if (sources.isEmpty()) throw IOException("هیچ منبع دانلود HTTPS معتبری وجود ندارد")
 
@@ -138,6 +149,9 @@ object ApkDownloader {
         if (resumeFrom > 0L) requestBuilder.header("Range", "bytes=$resumeFrom-")
 
         client.newCall(requestBuilder.build()).execute().use { response ->
+            if (!isHttpsDownloadUrl(response.request.url.toString())) {
+                throw IOException("دانلود ناامن: تغییر مسیر به ارتباط غیر HTTPS مجاز نیست")
+            }
             if (response.code == 416) {
                 verifySha256(file, expectedSha256)
                 validateApk(context, file)
