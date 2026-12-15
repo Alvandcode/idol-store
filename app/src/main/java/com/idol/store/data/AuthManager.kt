@@ -97,25 +97,58 @@ object AuthManager {
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
         )
 
-        // Use a distinct legacy file name: the old implementation used the
-        // same name for encrypted storage and its unsafe plaintext fallback.
-        // Only migrate the known plaintext keys; encrypted legacy key names are
-        // opaque and are deliberately left untouched.
-        val legacy = context.getSharedPreferences(LEGACY_FILE, Context.MODE_PRIVATE)
-        val legacyValues = legacy.all
+        // The previous release used this same legacy filename for both
+        // EncryptedSharedPreferences and a plaintext fallback. First try to
+        // open it with the original encryption scheme; only if that yields no
+        // readable known keys, inspect it as ordinary SharedPreferences.
         val knownKeys = listOf(KEY, KEY_LOGIN, KEY_USER_EMAIL)
-        val plaintextValues = knownKeys.mapNotNull { key ->
-            (legacyValues[key] as? String)?.let { key to it }
+        val legacyEncrypted = try {
+            EncryptedSharedPreferences.create(
+                context, LEGACY_FILE, masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+            )
+        } catch (_: Exception) {
+            null
         }
-        if (plaintextValues.isNotEmpty()) {
+        val encryptedValues = legacyEncrypted?.let { oldSecure ->
+            knownKeys.mapNotNull { key ->
+                try {
+                    oldSecure.getString(key, null)?.let { key to it }
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }.orEmpty()
+
+        val legacyPlain = if (encryptedValues.isEmpty()) {
+            context.getSharedPreferences(LEGACY_FILE, Context.MODE_PRIVATE)
+        } else null
+        val plaintextValues = legacyPlain?.let { oldPlain ->
+            knownKeys.mapNotNull { key ->
+                (oldPlain.all[key] as? String)?.let { key to it }
+            }
+        }.orEmpty()
+        val valuesToMigrate = if (encryptedValues.isNotEmpty()) encryptedValues else plaintextValues
+
+        if (valuesToMigrate.isNotEmpty()) {
             val editor = secure.edit()
-            for ((key, value) in plaintextValues) {
+            for ((key, value) in valuesToMigrate) {
                 if (!secure.contains(key)) editor.putString(key, value)
             }
             check(editor.commit()) { "Secure credential migration failed" }
-            val cleanup = legacy.edit()
-            plaintextValues.forEach { (key, _) -> cleanup.remove(key) }
-            check(cleanup.commit()) { "Legacy credential cleanup failed" }
+
+            // Remove only the recognized credential keys, and only from the
+            // legacy representation that was successfully read.
+            if (encryptedValues.isNotEmpty()) {
+                val cleanup = legacyEncrypted!!.edit()
+                knownKeys.forEach { cleanup.remove(it) }
+                cleanup.commit()
+            } else if (legacyPlain != null) {
+                val cleanup = legacyPlain.edit()
+                plaintextValues.forEach { (key, _) -> cleanup.remove(key) }
+                cleanup.commit()
+            }
         }
         return secure
     }
