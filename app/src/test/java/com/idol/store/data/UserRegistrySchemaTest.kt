@@ -9,7 +9,7 @@ import org.junit.Test
 class UserRegistrySchemaTest {
 
     @Test
-    fun decodesLegacyAndGithubRecordsTogether() {
+    fun decodesGithubIdentityAndIgnoresRetiredLegacyCredentials() {
         val source = """
             [
               {
@@ -32,19 +32,15 @@ class UserRegistrySchemaTest {
             .decodeFromString<List<UserRegistry.UserRecord>>(source)
 
         assertEquals(2, records.size)
-        assertEquals("legacy-email-hash", records[0].e)
-        assertEquals("legacy-device-hash", records[0].d)
-        assertEquals("legacy-token-hash", records[0].t)
-        assertEquals(123456789L, records[1].githubId)
+        assertNull(records[0].githubId)
+        assertEquals(2, records[1].schema)
         assertEquals("github", records[1].provider)
+        assertEquals(123456789L, records[1].githubId)
         assertEquals("new-user", records[1].githubLogin)
-        assertNull(records[1].e)
-        assertNull(records[1].d)
-        assertNull(records[1].t)
     }
 
     @Test
-    fun githubUserRequiresNumericImmutableId() {
+    fun githubIdentityUsesNumericImmutableId() {
         val user = Json { ignoreUnknownKeys = true }
             .decodeFromString<GhUser>("""{"login":"example-user","id":123456789}""")
 
