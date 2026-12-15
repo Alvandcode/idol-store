@@ -164,10 +164,10 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
         error = null
         viewModelScope.launch {
             try {
-                // کاربر عادی (ایمیل + توکن) یا مدیر گیت‌هاب؟
+                // All active sessions are now GitHub identities.
                 val app = getApplication<Application>()
-                currentLogin = AuthManager.userEmail(app) ?: AuthManager.login(app)
-                if (AuthManager.userEmail(app) == null && currentLogin == null) {
+                currentLogin = AuthManager.login(app)
+                if (currentLogin == null) {
                     AuthManager.currentToken(app)?.let { tok ->
                         try {
                             val user = gh.validateToken(tok)
