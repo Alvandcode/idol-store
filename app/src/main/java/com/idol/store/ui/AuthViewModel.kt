@@ -96,13 +96,13 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     try {
                         val user = AuthManager.validateToken(result.token)
                         if (forAdmin) {
-                            AuthManager.saveSession(getApplication(), result.token, user.login, user.id)
+                            AuthManager.saveSession(getApplication(), result.token, user.login, user.id, result.refreshToken, result.expiresInSeconds, result.refreshTokenExpiresInSeconds)
                             loggedIn = true
                         } else {
                             // Persist the token securely before the registry request. If the
                             // public catalog is temporarily unavailable, the user can retry
                             // the lookup without repeating Device Flow.
-                            AuthManager.savePendingUserSession(getApplication(), result.token, user.login, user.id)
+                            AuthManager.savePendingUserSession(getApplication(), result.token, user.login, user.id, result.refreshToken, result.expiresInSeconds, result.refreshTokenExpiresInSeconds)
                             userGithubLogin = user.login
                             registrationRequired = true
                             deviceCode = null
