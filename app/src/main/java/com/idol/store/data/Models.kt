@@ -68,6 +68,7 @@ data class GhAsset(
 @Serializable
 data class GhUser(
     val login: String,
+    val id: Long,
 )
 
 @Serializable
