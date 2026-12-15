@@ -67,6 +67,7 @@ object AuthManager {
     private const val KEY = "gh_token"
     private const val KEY_LOGIN = "gh_login"
     private const val KEY_USER_EMAIL = "user_email"
+    private const val KEY_LEGACY_MIGRATION_DONE = "legacy_credentials_migrated_v1"
     private const val KEY_GITHUB_ID = "github_user_id"
     private const val KEY_PENDING_TOKEN = "pending_github_token"
     private const val KEY_PENDING_LOGIN = "pending_github_login"
@@ -97,59 +98,66 @@ object AuthManager {
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
         )
 
-        // The previous release used this same legacy filename for both
-        // EncryptedSharedPreferences and a plaintext fallback. First try to
-        // open it with the original encryption scheme; only if that yields no
-        // readable known keys, inspect it as ordinary SharedPreferences.
-        val knownKeys = listOf(KEY, KEY_LOGIN, KEY_USER_EMAIL)
-        val legacyEncrypted = try {
-            EncryptedSharedPreferences.create(
-                context, LEGACY_FILE, masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-            )
-        } catch (_: Exception) {
-            null
-        }
-        val encryptedValues = legacyEncrypted?.let { oldSecure ->
-            knownKeys.mapNotNull { key ->
-                try {
-                    oldSecure.getString(key, null)?.let { key to it }
-                } catch (_: Exception) {
-                    null
+        if (!secure.getBoolean(KEY_LEGACY_MIGRATION_DONE, false)) {
+            // The previous release used this same legacy filename for both
+            // EncryptedSharedPreferences and a plaintext fallback. First try to
+            // open it with the original encryption scheme; only if that yields no
+            // readable known keys, inspect it as ordinary SharedPreferences.
+            val knownKeys = listOf(KEY, KEY_LOGIN, KEY_USER_EMAIL)
+            val legacyEncrypted = try {
+                EncryptedSharedPreferences.create(
+                    context, LEGACY_FILE, masterKey,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+                )
+            } catch (_: Exception) {
+                null
+            }
+            val encryptedValues = legacyEncrypted?.let { oldSecure ->
+                knownKeys.mapNotNull { key ->
+                    try {
+                        oldSecure.getString(key, null)?.let { key to it }
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            }.orEmpty()
+    
+            // Also inspect the raw view: the old fallback could have written
+            // plaintext keys into the same file after an earlier encrypted session.
+            val legacyPlain = context.getSharedPreferences(LEGACY_FILE, Context.MODE_PRIVATE)
+            val plaintextValues = knownKeys.mapNotNull { key ->
+                (legacyPlain.all[key] as? String)?.let { key to it }
+            }
+            // Prefer correctly decrypted values if both representations exist.
+            val valuesToMigrate = (encryptedValues + plaintextValues).distinctBy { it.first }
+    
+            if (valuesToMigrate.isNotEmpty()) {
+                val editor = secure.edit()
+                for ((key, value) in valuesToMigrate) {
+                    if (!secure.contains(key)) editor.putString(key, value)
+                }
+                editor.putBoolean(KEY_LEGACY_MIGRATION_DONE, true)
+                check(editor.commit()) { "Secure credential migration failed" }
+    
+                // Remove only keys that were actually read and copied, and only
+                // after the encrypted destination has committed successfully.
+                if (encryptedValues.isNotEmpty()) {
+                    val cleanup = legacyEncrypted!!.edit()
+                    encryptedValues.forEach { (key, _) -> cleanup.remove(key) }
+                    cleanup.commit()
+                }
+                if (plaintextValues.isNotEmpty()) {
+                    val cleanup = legacyPlain.edit()
+                    plaintextValues.forEach { (key, _) -> cleanup.remove(key) }
+                    cleanup.commit()
+                }
+            } else {
+                check(secure.edit().putBoolean(KEY_LEGACY_MIGRATION_DONE, true).commit()) {
+                    "Secure credential migration marker failed"
                 }
             }
-        }.orEmpty()
-
-        // Also inspect the raw view: the old fallback could have written
-        // plaintext keys into the same file after an earlier encrypted session.
-        val legacyPlain = context.getSharedPreferences(LEGACY_FILE, Context.MODE_PRIVATE)
-        val plaintextValues = knownKeys.mapNotNull { key ->
-            (legacyPlain.all[key] as? String)?.let { key to it }
-        }
-        // Prefer correctly decrypted values if both representations exist.
-        val valuesToMigrate = (encryptedValues + plaintextValues).distinctBy { it.first }
-
-        if (valuesToMigrate.isNotEmpty()) {
-            val editor = secure.edit()
-            for ((key, value) in valuesToMigrate) {
-                if (!secure.contains(key)) editor.putString(key, value)
             }
-            check(editor.commit()) { "Secure credential migration failed" }
-
-            // Remove only keys that were actually read and copied, and only
-            // after the encrypted destination has committed successfully.
-            if (encryptedValues.isNotEmpty()) {
-                val cleanup = legacyEncrypted!!.edit()
-                encryptedValues.forEach { (key, _) -> cleanup.remove(key) }
-                cleanup.commit()
-            }
-            if (plaintextValues.isNotEmpty()) {
-                val cleanup = legacyPlain.edit()
-                plaintextValues.forEach { (key, _) -> cleanup.remove(key) }
-                cleanup.commit()
-            }
-        }
         return secure
     }
 
