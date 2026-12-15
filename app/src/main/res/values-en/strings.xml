@@ -132,7 +132,7 @@
         <item>1. What we collect</item>
         <item>Idol Store has no central server and stores none of your data on our side. The only data processed is: public GitHub repository and release information (name, description, icon and APK file), app install status kept only on this device, and — for admin sign-in — the GitHub token, which is stored exclusively in encrypted storage on the device itself.</item>
         <item>2. Account and email</item>
-        <item>For registration, your email is never stored in plain text; only a salted hash (SHA-256) of it is written to the public users.json file on GitHub. Your device token is also hashed and derived from this device fingerprint, so the stored data cannot be reversed into your real email or token.</item>
+        <item>For legacy accounts, only the email hash and device/token hashes are kept in users.json. New registrations use the public numeric GitHub account ID and username. The OAuth token is stored only on the device in encrypted storage and is never written to users.json.</item>
         <item>3. Network connections</item>
         <item>The app connects only to official GitHub services (api.github.com and raw.githubusercontent.com) and downloads APK files directly from GitHub servers. No data is sent to any other server or service, and your data is never used for advertising or sold.</item>
         <item>4. Notifications</item>
