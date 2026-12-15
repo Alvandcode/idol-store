@@ -47,9 +47,7 @@ android {
             "\"https://raw.githubusercontent.com/Alvandcode/idol-store-catalog/main/users.json\""
         )
         // ⬇️ ریپوی کاتالوگ برای ساخت Issue ثبت‌نام کاربران
-        buildConfigField("String", "REGISTRY_ISSUE_REPO", "\"Alvandcode/idol-store-catalog\"")
-        // ⬇️ راز تولید توکن (تغییرش همه توکن‌ها را نامعتبر می‌کند؛ تو را به خودت)
-        buildConfigField("String", "REG_SECRET", "\"580a81cdb31d62ab055f2982d570c499fefb6927830df851\"")
+        buildConfigField("String", "REGISTRY_ISSUE_REPO", "\"Alvandcode/idol-store-catalog\"") 
     }
 
     // لایسنس ثابت: هر دو بیلد debug و release با کلید ثابت (از env در CI یا فایل local) امضا
