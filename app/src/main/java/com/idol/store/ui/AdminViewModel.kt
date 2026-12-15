@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
  */
 class AdminViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val gh = GitHubService { AuthManager.token(application) }
+    private val gh = GitHubService { AuthManager.currentToken(application) }
 
     var allowed by mutableStateOf(true)
         private set
@@ -185,10 +185,10 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                 login = AuthManager.login(getApplication())
                 currentLogin = login
                 if (login == null) {
-                    AuthManager.token(getApplication())?.let { tok ->
+                    AuthManager.currentToken(getApplication())?.let { tok ->
                         try {
                             val user = gh.validateToken(tok)
-                            AuthManager.saveSession(getApplication(), tok, user.login)
+                            AuthManager.updateSessionIdentity(getApplication(), user.login, user.id)
                             login = user.login
                         } catch (_: Exception) {
                         }
@@ -277,7 +277,7 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                         "**--- تایید (برای سازنده) ---**\n" +
                         "لینک تایید با دسترسی «مدیریت اپ»:\n\n$link\n\n" +
                         "بعد از باز کردن لینک و ثبت issue، ربات ادمین را اضافه می‌کند و دستگاه ادمین خودکار وارد می‌شود.",
-                    token = AuthManager.token(getApplication()) ?: "",
+                    token = AuthManager.currentToken(getApplication()) ?: "",
                 )
                 requestSent = ok
                 if (ok) requestIssueNumber = num
@@ -321,8 +321,11 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                         is ExchangeResult.Success -> {
                             deviceUserCode = null
                             deviceBusy = false
-                            val login = try { AuthManager.validateToken(r.token).login } catch (_: Exception) { null }
-                            AuthManager.saveSession(ctx, r.token, login)
+                            val user = AuthManager.validateToken(r.token)
+                            AuthManager.saveSession(
+                                ctx, r.token, user.login, user.id,
+                                r.refreshToken, r.expiresInSeconds, r.refreshTokenExpiresInSeconds,
+                            )
                             message = ctx.getString(R.string.admin_easy_login_ok)
                             reload()
                             // اگر ادمین تایید نشده باشد: درخواست خودکارِ «[admin-access]» ارسال می‌شود
@@ -371,7 +374,7 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                                 GitHubService.closeIssue(
                                     BuildConfig.REGISTRY_ISSUE_REPO,
                                     n,
-                                    AuthManager.token(getApplication()) ?: "",
+                                    AuthManager.currentToken(getApplication()) ?: "",
                                 )
                             }
                         }
@@ -401,7 +404,7 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 pendingRequests = GitHubService.openAdminRequests(
                     BuildConfig.REGISTRY_ISSUE_REPO,
-                    AuthManager.token(getApplication()),
+                    AuthManager.currentToken(getApplication()),
                 )
             } catch (_: Exception) {
                 pendingRequests = emptyList()
@@ -421,7 +424,7 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         registrySaving = true
         viewModelScope.launch {
             try {
-                val token = AuthManager.token(getApplication()) ?: error("no-token")
+                val token = AuthManager.currentToken(getApplication()) ?: error("no-token")
                 val reg = registry ?: AdminRegistry(owner = AdminAccess.catalogOwner(BuildConfig.CATALOG_REPO) ?: "")
                 val updated = if (reg.admins.any { it.login.equals(loginName, ignoreCase = true) }) {
                     reg.copy(admins = reg.admins.map {
@@ -469,7 +472,7 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         registrySaving = true
         viewModelScope.launch {
             try {
-                val token = AuthManager.token(getApplication()) ?: error("no-token")
+                val token = AuthManager.currentToken(getApplication()) ?: error("no-token")
                 val reg = registry ?: return@launch
                 val updated = reg.copy(admins = reg.admins.filterNot { it.login.equals(loginName, ignoreCase = true) })
                 AdminRegistryStore.save(BuildConfig.CATALOG_REPO, updated, token)
@@ -544,16 +547,16 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
             message = ctx.getString(R.string.admin_repo_not_set)
             return
         }
-        val token = AuthManager.token(getApplication())
-        if (token.isNullOrBlank()) {
-            message = ctx.getString(R.string.admin_no_token)
-            return
-        }
-        // دفاع نهایی قبل از هر کامیت: تأیید مستقیم از گیت‌هاب (درون کوروتین)
+        // Resolve the current access token inside the coroutine; it may rotate.
         saving = true
         message = null
         viewModelScope.launch {
             try {
+                val token = AuthManager.currentToken(getApplication())
+                if (token.isNullOrBlank()) {
+                    message = ctx.getString(R.string.admin_no_token)
+                    return@launch
+                }
                 val verified = try {
                     gh.hasPushAccess(BuildConfig.CATALOG_REPO, login ?: "")
                 } catch (_: Exception) {

@@ -20,7 +20,7 @@ import android.util.Base64 as AndroidBase64
  * - انتخاب APK یونیورسال از بین asset ها
  * - ستاره‌دادن / ستاره‌برداشتن
  */
-class GitHubService(private val tokenProvider: () -> String?) {
+class GitHubService(private val tokenProvider: suspend () -> String?) {
 
     private val client = OkHttpClient()
     private val json = Json { ignoreUnknownKeys = true }

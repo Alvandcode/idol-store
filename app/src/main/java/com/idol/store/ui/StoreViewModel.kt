@@ -72,7 +72,7 @@ sealed interface AppContentState {
 
 class StoreViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val gh = GitHubService { AuthManager.token(application) }
+    private val gh = GitHubService { AuthManager.currentToken(application) }
 
     var catalog by mutableStateOf<Catalog?>(null)
     var loading by mutableStateOf(true)
@@ -128,7 +128,7 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
                     path = BuildConfig.CATALOG_PATH,
                     message = ctx.getString(R.string.admin_commit_msg, currentLogin ?: "owner"),
                     content = json,
-                    token = AuthManager.token(ctx) ?: "",
+                    token = AuthManager.currentToken(ctx) ?: "",
                 )
                 selectedApp = null
                 refresh()
@@ -168,10 +168,10 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
                 val app = getApplication<Application>()
                 currentLogin = AuthManager.userEmail(app) ?: AuthManager.login(app)
                 if (AuthManager.userEmail(app) == null && currentLogin == null) {
-                    AuthManager.token(app)?.let { tok ->
+                    AuthManager.currentToken(app)?.let { tok ->
                         try {
                             val user = gh.validateToken(tok)
-                            AuthManager.saveSession(app, tok, user.login)
+                            AuthManager.updateSessionIdentity(app, user.login, user.id)
                             currentLogin = user.login
                         } catch (_: Exception) {
                         }

@@ -54,11 +54,14 @@ jobs:
 
       - name: Build signed APK
         env:
+          GITHUB_CLIENT_ID: ${{ vars.IDOL_GITHUB_CLIENT_ID }}
           IDOL_KEYSTORE: ${{ runner.temp }}/idol-store.keystore
           IDOL_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           IDOL_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           IDOL_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle assembleRelease --no-daemon "-PAPP_VERSION_NAME=${{ steps.ver.outputs.name || '1.0.29' }}" "-PAPP_VERSION_CODE=${{ steps.ver.outputs.code || '10029' }}"
+        run: |
+          test -n "$GITHUB_CLIENT_ID" || { echo "IDOL_GITHUB_CLIENT_ID Actions variable is missing"; exit 1; }
+          gradle assembleRelease --no-daemon "-PAPP_VERSION_NAME=${{ steps.ver.outputs.name || '1.0.29' }}" "-PAPP_VERSION_CODE=${{ steps.ver.outputs.code || '10029' }}"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

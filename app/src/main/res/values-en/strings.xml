@@ -130,9 +130,9 @@
 
     <string-array name="privacy_items">
         <item>1. What we collect</item>
-        <item>Idol Store has no central server and stores none of your data on our side. The only data processed is: public GitHub repository and release information (name, description, icon and APK file), app install status kept only on this device, and — for admin sign-in — the GitHub token, which is stored exclusively in encrypted storage on the device itself.</item>
+        <item>Idol Store has no central server and stores none of your data on our side. The only data processed is: public GitHub repository and release information (name, description, icon and APK file), app install status kept only on this device, and — for GitHub sign-in — the OAuth token, which is stored exclusively in encrypted storage on the device itself.</item>
         <item>2. Account and email</item>
-        <item>For registration, your email is never stored in plain text; only a salted hash (SHA-256) of it is written to the public users.json file on GitHub. Your device token is also hashed and derived from this device fingerprint, so the stored data cannot be reversed into your real email or token.</item>
+        <item>For legacy accounts, only the email hash and device/token hashes are kept in users.json. New registrations use the public numeric GitHub account ID and username. The OAuth token is stored only on the device in encrypted storage and is never written to users.json.</item>
         <item>3. Network connections</item>
         <item>The app connects only to official GitHub services (api.github.com and raw.githubusercontent.com) and downloads APK files directly from GitHub servers. No data is sent to any other server or service, and your data is never used for advertising or sold.</item>
         <item>4. Notifications</item>
@@ -149,7 +149,7 @@
         <item>3. Permitted use</item>
         <item>Use of this app must comply with applicable law, GitHub terms of service and the intellectual-property rights of developers. Illegal use, attempts to bypass the registration system, or redistributing downloaded files as your own product is prohibited.</item>
         <item>4. Accounts</item>
-        <item>Each device may be registered with exactly one email and each email with exactly one device. Attempting duplicate registrations, sharing tokens, or abusing admin access results in access revocation.</item>
+        <item>Legacy accounts continue using the previous email-and-device method. New accounts are registered with GitHub identity and identified by the account\'s unique numeric GitHub ID. Sharing sessions or abusing admin access may result in access revocation.</item>
         <item>5. No warranty</item>
         <item>The service is provided “as-is” with no warranty of fitness, availability or error-free operation. Downloading, installing and using any app is at your own risk. These terms may be updated with app releases; the valid version is the one shown on this page.</item>
     </string-array>
@@ -183,6 +183,14 @@
     <string name="login_subtitle">Sign in to use the store</string>
     <string name="login_tab_user">User login</string>
     <string name="login_tab_github">Admin (GitHub)</string>
+    <string name="user_github_signin_btn">Sign in or register with GitHub</string>
+    <string name="user_registration_needed_fmt">The GitHub account %1$s is not registered in the user catalog yet.</string>
+    <string name="user_registration_pending">Submit the request using the same GitHub account you verified in the app. After automatic approval, check the status again.</string>
+    <string name="user_registration_open_btn">Submit registration request on GitHub</string>
+    <string name="user_registration_check_btn">Check registration status</string>
+    <string name="user_registration_not_ready">The registration has not appeared in the catalog yet. Wait a moment and check again.</string>
+    <string name="user_registration_session_missing">The temporary sign-in session is missing. Please sign in with GitHub again.</string>
+    <string name="user_legacy_title">Sign in to an existing legacy account</string>
     <string name="user_email_label">Email or Gmail</string>
     <string name="user_token_label">Token</string>
     <string name="user_login_btn">Sign in</string>

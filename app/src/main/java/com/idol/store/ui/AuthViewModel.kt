@@ -42,20 +42,41 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun startDeviceFlow() {
+    // ---------- ورود کاربر عادی با هویت GitHub ----------
+
+    var registrationRequired by mutableStateOf(AuthManager.pendingGithubId(application) != null)
+        private set
+    var userGithubLogin by mutableStateOf(AuthManager.pendingUserLogin(application))
+        private set
+
+    fun resetRegistration() {
+        error = null
+        deviceCode = null
+        verificationUri = null
+        registrationRequired = AuthManager.pendingGithubId(getApplication()) != null
+        userGithubLogin = AuthManager.pendingUserLogin(getApplication())
+    }
+
+    fun startUserDeviceFlow() {
+        AuthManager.clearPendingUserSession(getApplication())
+        registrationRequired = false
+        userGithubLogin = null
+        startDeviceFlow(forAdmin = false)
+    }
+
+    fun startDeviceFlow(forAdmin: Boolean = true) {
         busy = true
         error = null
         deviceCode = null
         verificationUri = null
         viewModelScope.launch {
             try {
-                val s = AuthManager.startDeviceFlow()
-                flow = s
-                deviceCode = s.userCode
-                verificationUri = s.verificationUri
-                busy = false
+                val start = AuthManager.startDeviceFlow(forAdmin)
+                flow = start
+                deviceCode = start.userCode
+                verificationUri = start.verificationUri
                 polling = true
-                pollLoop(s)
+                pollLoop(start, forAdmin)
             } catch (e: Exception) {
                 error = AppErrors.message(getApplication(), e)
             } finally {
@@ -65,18 +86,39 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun pollLoop(start: DeviceFlowStart) {
-        var interval = (start.interval.coerceAtLeast(3)).toLong()
+    private suspend fun pollLoop(start: DeviceFlowStart, forAdmin: Boolean) {
+        var interval = start.interval.coerceAtLeast(3).toLong()
         val deadline = System.currentTimeMillis() + 15 * 60 * 1000
         while (System.currentTimeMillis() < deadline) {
             delay(interval * 1000)
             when (val result = AuthManager.exchangeDeviceCode(BuildConfig.GITHUB_CLIENT_ID, start.deviceCode)) {
                 is ExchangeResult.Success -> {
-                    val login = try {
-                        AuthManager.validateToken(result.token).login
-                    } catch (_: Exception) { null }
-                    AuthManager.saveSession(getApplication(), result.token, login)
-                    loggedIn = true
+                    try {
+                        val user = AuthManager.validateToken(result.token)
+                        if (forAdmin) {
+                            AuthManager.saveSession(getApplication(), result.token, user.login, user.id, result.refreshToken, result.expiresInSeconds, result.refreshTokenExpiresInSeconds)
+                            loggedIn = true
+                        } else {
+                            // Persist the token securely before the registry request. If the
+                            // public catalog is temporarily unavailable, the user can retry
+                            // the lookup without repeating Device Flow.
+                            AuthManager.savePendingUserSession(getApplication(), result.token, user.login, user.id, result.refreshToken, result.expiresInSeconds, result.refreshTokenExpiresInSeconds)
+                            userGithubLogin = user.login
+                            registrationRequired = true
+                            deviceCode = null
+                            if (UserRegistry.isGithubRegistered(user.id)) {
+                                if (AuthManager.promotePendingUserSession(getApplication())) {
+                                    registrationRequired = false
+                                    userGithubLogin = null
+                                    loggedIn = true
+                                } else {
+                                    error = getApplication<Application>().getString(R.string.user_registration_session_missing)
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        error = AppErrors.message(getApplication(), e)
+                    }
                     return
                 }
                 is ExchangeResult.Pending -> Unit
@@ -92,6 +134,52 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         error = getApplication<Application>().getString(R.string.login_code_expired)
     }
 
+    /** Open an Issue as the same GitHub account used in Device Flow. */
+    fun openGithubRegistrationIssue() {
+        val context = getApplication<Application>()
+        val login = AuthManager.pendingUserLogin(context) ?: return
+        val id = AuthManager.pendingGithubId(context) ?: return
+        val title = java.net.URLEncoder.encode("[register] Idol Store", "UTF-8")
+        val bodyText = "Requested GitHub account ID: $id\nRequested GitHub login: $login"
+        val body = java.net.URLEncoder.encode(bodyText, "UTF-8")
+        val url = "https://github.com/${BuildConfig.REGISTRY_ISSUE_REPO}/issues/new?title=$title&body=$body"
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            error = AppErrors.message(context, e)
+        }
+    }
+
+    /** Re-check users.json after the registration workflow closes the Issue. */
+    fun checkGithubRegistration() {
+        val context = getApplication<Application>()
+        val id = AuthManager.pendingGithubId(context)
+        if (id == null) {
+            error = context.getString(R.string.user_registration_session_missing)
+            return
+        }
+        busy = true
+        error = null
+        viewModelScope.launch {
+            try {
+                if (UserRegistry.isGithubRegistered(id)) {
+                    if (AuthManager.promotePendingUserSession(context)) {
+                        registrationRequired = false
+                        userGithubLogin = null
+                        loggedIn = true
+                    }
+                    else error = context.getString(R.string.user_registration_session_missing)
+                } else {
+                    error = context.getString(R.string.user_registration_not_ready)
+                }
+            } catch (e: Exception) {
+                error = AppErrors.message(context, e)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     fun loginWithToken(token: String) {
         if (token.isBlank()) {
             error = getApplication<Application>().getString(R.string.login_err_blank_token)
@@ -102,7 +190,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val user = AuthManager.validateToken(token.trim())
-                AuthManager.saveSession(getApplication(), token.trim(), user.login)
+                AuthManager.saveSession(getApplication(), token.trim(), user.login, user.id)
                 loggedIn = true
             } catch (e: Exception) {
                 error = AppErrors.message(getApplication(), e)
@@ -112,62 +200,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ---------- ثبت‌نام و ورود کاربر عادی (ایمیل + توکن دستگاه‌محور) ----------
-
-    /** کد ثبت‌نام ساخته‌شده برای نمایش به کاربر */
-    var regCode by mutableStateOf<String?>(null)
-        private set
-    /** توکن محاسبه‌شده برای (ایمیل، این دستگاه) — کاربر باید نگهش دارد */
-    var regToken by mutableStateOf<String?>(null)
-        private set
-    var regEmail by mutableStateOf<String?>(null)
-        private set
-
-    /** ساخت کد و توکن ثبت‌نام از روی ایمیل (فقط محلی؛ هیچ درخواستی زده نمی‌شود) */
-    fun prepareRegistration(email: String) {
-        val app = getApplication<Application>()
-        error = null
-        if (!UserRegistry.isValidEmail(email)) {
-            error = app.getString(R.string.err_user_bad_email)
-            return
-        }
-        val trimmed = email.trim().lowercase()
-        regEmail = trimmed
-        regToken = UserRegistry.tokenFor(app, trimmed)
-        regCode = UserRegistry.registrationCode(app, trimmed)
-    }
-
-    fun resetRegistration() {
-        regCode = null
-        regToken = null
-        regEmail = null
-        error = null
-    }
-
-    /** باز کردن صفحه ساخت Issue ثبت‌نام در گیت‌هاب با بدنه از پیش پرشده */
-    fun openRegistrationIssue() {
-        val code = regCode ?: return
-        val app = getApplication<Application>()
-        val title = java.net.URLEncoder.encode("[register] Idol Store", "UTF-8")
-        val body = java.net.URLEncoder.encode(
-            "```\n$code\n```",
-            "UTF-8",
-        )
-        try {
-            app.startActivity(
-                Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse(
-                        "https://github.com/${BuildConfig.REGISTRY_ISSUE_REPO}" +
-                            "/issues/new?title=$title&body=$body"
-                    ),
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        } catch (_: Exception) {
-        }
-    }
-
-    /** ورود کاربر: ایمیل + توکن → بررسی رجیستری → ذخیره نشست */
+    // Legacy email + device-token login remains available for existing accounts.
     fun loginUser(email: String, token: String) {
         val app = getApplication<Application>()
         if (!UserRegistry.isValidEmail(email)) {
@@ -181,21 +214,24 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         busy = true
         error = null
         viewModelScope.launch {
-            when (val result = UserRegistry.checkLogin(app, email, token)) {
-                is UserRegistry.AuthResult.Success -> {
-                    AuthManager.saveUserSession(app, result.email)
-                    loggedIn = true
+            try {
+                when (val result = UserRegistry.checkLogin(app, email, token)) {
+                    is UserRegistry.AuthResult.Success -> {
+                        AuthManager.saveUserSession(app, result.email)
+                        loggedIn = true
+                    }
+                    UserRegistry.AuthResult.DeviceBoundToOtherEmail ->
+                        error = app.getString(R.string.err_user_device_bound)
+                    UserRegistry.AuthResult.EmailBoundToOtherDevice ->
+                        error = app.getString(R.string.err_user_email_bound)
+                    UserRegistry.AuthResult.InvalidToken ->
+                        error = app.getString(R.string.err_user_invalid_token)
+                    UserRegistry.AuthResult.NotRegistered ->
+                        error = app.getString(R.string.err_user_not_registered)
                 }
-                UserRegistry.AuthResult.DeviceBoundToOtherEmail ->
-                    error = app.getString(R.string.err_user_device_bound)
-                UserRegistry.AuthResult.EmailBoundToOtherDevice ->
-                    error = app.getString(R.string.err_user_email_bound)
-                UserRegistry.AuthResult.InvalidToken ->
-                    error = app.getString(R.string.err_user_invalid_token)
-                UserRegistry.AuthResult.NotRegistered ->
-                    error = app.getString(R.string.err_user_not_registered)
+            } finally {
+                busy = false
             }
-            busy = false
         }
     }
 }
