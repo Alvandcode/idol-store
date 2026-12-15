@@ -250,11 +250,13 @@ object AuthManager {
             catch (_: Exception) { throw GitHubApiException(response.code) }
         }
         val nextAccess = parsed.accessToken ?: throw GitHubApiException(401)
-        val nextRefresh = parsed.refreshToken ?: refresh
+        if (parsed.expiresIn != null && parsed.expiresIn > 0 && parsed.refreshToken.isNullOrBlank()) {
+            throw GitHubApiException(502)
+        }
         val now = System.currentTimeMillis()
-        val editor = secure.edit()
-            .putString(KEY, nextAccess)
-            .putString(KEY_REFRESH_TOKEN, nextRefresh)
+        val editor = secure.edit().putString(KEY, nextAccess)
+        if (!parsed.refreshToken.isNullOrBlank()) editor.putString(KEY_REFRESH_TOKEN, parsed.refreshToken)
+        else editor.remove(KEY_REFRESH_TOKEN)
         if (parsed.expiresIn != null && parsed.expiresIn > 0) {
             editor.putLong(KEY_ACCESS_EXPIRES_AT, now + parsed.expiresIn * 1000L)
         } else {
@@ -262,6 +264,8 @@ object AuthManager {
         }
         if (parsed.refreshTokenExpiresIn != null && parsed.refreshTokenExpiresIn > 0) {
             editor.putLong(KEY_REFRESH_EXPIRES_AT, now + parsed.refreshTokenExpiresIn * 1000L)
+        } else {
+            editor.remove(KEY_REFRESH_EXPIRES_AT)
         }
         check(editor.commit()) { "Secure token rotation failed" }
         nextAccess
@@ -351,7 +355,12 @@ object AuthManager {
         prefs(context).getLong(KEY_GITHUB_ID, 0L).takeIf { it > 0 }
 
     fun saveToken(context: Context, token: String) {
-        prefs(context).edit().putString(KEY, token).apply()
+        check(prefs(context).edit()
+            .putString(KEY, token)
+            .remove(KEY_REFRESH_TOKEN)
+            .remove(KEY_ACCESS_EXPIRES_AT)
+            .remove(KEY_REFRESH_EXPIRES_AT)
+            .commit()) { "Secure token save failed" }
     }
 
     fun clear(context: Context) {
