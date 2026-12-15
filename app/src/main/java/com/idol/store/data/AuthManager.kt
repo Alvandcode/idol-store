@@ -219,7 +219,7 @@ object AuthManager {
      * before expiry; GitHub rotates the refresh token, so both new values are
      * committed atomically to EncryptedSharedPreferences.
      */
-    suspend fun currentToken(context: Context): String? = refreshMutex.withLock {
+    suspend fun currentToken(context: Context): String? = withContext(Dispatchers.IO) { refreshMutex.withLock {
         val secure = prefs(context)
         val access = secure.getString(KEY, null) ?: return@withLock null
         val expiresAt = secure.getLong(KEY_ACCESS_EXPIRES_AT, 0L)
@@ -265,7 +265,7 @@ object AuthManager {
         }
         check(editor.commit()) { "Secure token rotation failed" }
         nextAccess
-    }
+    } }
 
     /** Pending user credentials are encrypted too, but do not create an active session. */
     fun savePendingUserSession(
