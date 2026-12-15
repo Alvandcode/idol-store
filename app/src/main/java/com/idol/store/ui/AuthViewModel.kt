@@ -99,15 +99,19 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                             AuthManager.saveSession(getApplication(), result.token, user.login, user.id)
                             loggedIn = true
                         } else {
+                            // Persist the token securely before the registry request. If the
+                            // public catalog is temporarily unavailable, the user can retry
+                            // the lookup without repeating Device Flow.
+                            AuthManager.savePendingUserSession(getApplication(), result.token, user.login, user.id)
+                            userGithubLogin = user.login
+                            registrationRequired = true
+                            deviceCode = null
                             if (UserRegistry.isGithubRegistered(user.id)) {
-                                AuthManager.saveSession(getApplication(), result.token, user.login, user.id)
-                                loggedIn = true
-                            } else {
-                                // Pending credentials remain encrypted and are not considered an active session.
-                                AuthManager.savePendingUserSession(getApplication(), result.token, user.login, user.id)
-                                userGithubLogin = user.login
-                                registrationRequired = true
-                                deviceCode = null
+                                if (AuthManager.promotePendingUserSession(getApplication())) {
+                                    registrationRequired = false
+                                    userGithubLogin = null
+                                    loggedIn = true
+                                }
                             }
                         }
                     } catch (e: Exception) {
