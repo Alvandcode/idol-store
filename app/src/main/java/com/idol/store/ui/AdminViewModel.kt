@@ -188,7 +188,7 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                     AuthManager.currentToken(getApplication())?.let { tok ->
                         try {
                             val user = gh.validateToken(tok)
-                            AuthManager.saveSession(getApplication(), tok, user.login, user.id)
+                            AuthManager.updateSessionIdentity(getApplication(), user.login, user.id)
                             login = user.login
                         } catch (_: Exception) {
                         }
@@ -321,8 +321,11 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                         is ExchangeResult.Success -> {
                             deviceUserCode = null
                             deviceBusy = false
-                            val login = try { AuthManager.validateToken(r.token).login } catch (_: Exception) { null }
-                            AuthManager.saveSession(ctx, r.token, login, AuthManager.validateToken(r.token).id, r.refreshToken, r.expiresInSeconds, r.refreshTokenExpiresInSeconds)
+                            val user = AuthManager.validateToken(r.token)
+                            AuthManager.saveSession(
+                                ctx, r.token, user.login, user.id,
+                                r.refreshToken, r.expiresInSeconds, r.refreshTokenExpiresInSeconds,
+                            )
                             message = ctx.getString(R.string.admin_easy_login_ok)
                             reload()
                             // اگر ادمین تایید نشده باشد: درخواست خودکارِ «[admin-access]» ارسال می‌شود
