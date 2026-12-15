@@ -121,15 +121,14 @@ object AuthManager {
             }
         }.orEmpty()
 
-        val legacyPlain = if (encryptedValues.isEmpty()) {
-            context.getSharedPreferences(LEGACY_FILE, Context.MODE_PRIVATE)
-        } else null
-        val plaintextValues = legacyPlain?.let { oldPlain ->
-            knownKeys.mapNotNull { key ->
-                (oldPlain.all[key] as? String)?.let { key to it }
-            }
-        }.orEmpty()
-        val valuesToMigrate = if (encryptedValues.isNotEmpty()) encryptedValues else plaintextValues
+        // Also inspect the raw view: the old fallback could have written
+        // plaintext keys into the same file after an earlier encrypted session.
+        val legacyPlain = context.getSharedPreferences(LEGACY_FILE, Context.MODE_PRIVATE)
+        val plaintextValues = knownKeys.mapNotNull { key ->
+            (legacyPlain.all[key] as? String)?.let { key to it }
+        }
+        // Prefer correctly decrypted values if both representations exist.
+        val valuesToMigrate = (encryptedValues + plaintextValues).distinctBy { it.first }
 
         if (valuesToMigrate.isNotEmpty()) {
             val editor = secure.edit()
@@ -138,13 +137,14 @@ object AuthManager {
             }
             check(editor.commit()) { "Secure credential migration failed" }
 
-            // Remove only the recognized credential keys, and only from the
-            // legacy representation that was successfully read.
+            // Remove only keys that were actually read and copied, and only
+            // after the encrypted destination has committed successfully.
             if (encryptedValues.isNotEmpty()) {
                 val cleanup = legacyEncrypted!!.edit()
                 encryptedValues.forEach { (key, _) -> cleanup.remove(key) }
                 cleanup.commit()
-            } else if (legacyPlain != null) {
+            }
+            if (plaintextValues.isNotEmpty()) {
                 val cleanup = legacyPlain.edit()
                 plaintextValues.forEach { (key, _) -> cleanup.remove(key) }
                 cleanup.commit()
