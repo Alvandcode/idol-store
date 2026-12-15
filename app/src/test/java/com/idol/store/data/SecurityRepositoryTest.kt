@@ -73,3 +73,40 @@ class SecurityRepositoryTest {
         )
     }
 }
+
+
+class ApkSignerIntegrityPolicyTest {
+    private val certA = "a".repeat(64)
+    private val certB = "b".repeat(64)
+
+    @Test
+    fun acceptsExactSignerMatch() {
+        org.junit.Assert.assertTrue(matchesSignerCertificates(listOf(certA), setOf(certA)))
+    }
+
+    @Test
+    fun rejectsSignerMismatch() {
+        org.junit.Assert.assertFalse(matchesSignerCertificates(listOf(certA), setOf(certB)))
+    }
+
+    @Test
+    fun rejectsMissingSignerWhenExpectationExists() {
+        org.junit.Assert.assertFalse(matchesSignerCertificates(listOf(certA), emptySet()))
+    }
+
+    @Test
+    fun comparesMultipleSignersWithoutDependingOnOrder() {
+        org.junit.Assert.assertTrue(matchesSignerCertificates(listOf(certA, certB), setOf(certB, certA)))
+    }
+
+    @Test
+    fun rejectsMalformedOrDuplicateExpectedFingerprints() {
+        org.junit.Assert.assertFalse(matchesSignerCertificates(listOf("bad"), setOf(certA)))
+        org.junit.Assert.assertFalse(matchesSignerCertificates(listOf(certA, certA), setOf(certA)))
+    }
+
+    @Test
+    fun preservesLegacyBehaviorWhenScannerHasNoSignerEvidence() {
+        org.junit.Assert.assertTrue(matchesSignerCertificates(emptyList(), emptySet()))
+    }
+}
