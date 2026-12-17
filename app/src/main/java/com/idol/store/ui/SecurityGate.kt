@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.idol.store.R
 import com.idol.store.data.SecurityResult
+import com.idol.store.data.scannedTag
 
 /**
  * The scanner UI intentionally presents a reliability percentage, not a SAFE/UNSAFE
@@ -45,6 +46,8 @@ fun SecurityGateSheet(vm: StoreViewModel) {
     val loading by vm.securityLoading.collectAsState()
     val request = gate ?: return
     val report: SecurityResult? = securityMap[request.app.id]?.takeIf { it.scannedTag == request.tag }
+    val trustScore = report?.trustPercent?.coerceIn(1, 100)
+    val coverage = report?.assessmentCoveragePercent?.coerceIn(0, 100)
 
     Dialog(onDismissRequest = { vm.cancelGate() }) {
         Card(
@@ -98,18 +101,20 @@ fun SecurityGateSheet(vm: StoreViewModel) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    } else if (report != null) {
+                    } else if (report != null && trustScore != null) {
                         Text(
-                            stringResource(R.string.sec_trust_percent_fmt, report.trustPercent.coerceIn(1, 100)),
+                            stringResource(R.string.sec_trust_percent_fmt, trustScore),
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        Text(
-                            stringResource(R.string.sec_coverage_percent_fmt, report.assessmentCoveragePercent.coerceIn(0, 100)),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        coverage?.let { value ->
+                            Text(
+                                stringResource(R.string.sec_coverage_percent_fmt, value),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         report.scannedTag?.let {
                             Text(
                                 stringResource(R.string.sec_scanned_version_fmt, it),
@@ -138,7 +143,7 @@ fun SecurityGateSheet(vm: StoreViewModel) {
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.sec_cancel_btn)) }
                     }
-                    report == null -> {
+                    trustScore == null -> {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
                                 onClick = { vm.confirmGateDownload() },
@@ -176,10 +181,13 @@ fun SecurityGateSheet(vm: StoreViewModel) {
 
 /** Release detail page: show the trust percentage without a qualitative verdict. */
 @Composable
+@Suppress("UNUSED_PARAMETER")
 fun SecurityStatusCard(vm: StoreViewModel, appId: String, tag: String, assetName: String) {
     val securityMap by vm.securityStates.collectAsState()
     val loading by vm.securityLoading.collectAsState()
     val report = securityMap[appId]?.takeIf { it.scannedTag == tag }
+    val trustScore = report?.trustPercent?.coerceIn(1, 100)
+    val coverage = report?.assessmentCoveragePercent?.coerceIn(0, 100)
 
     Row(
         Modifier
@@ -206,17 +214,19 @@ fun SecurityStatusCard(vm: StoreViewModel, appId: String, tag: String, assetName
                     stringResource(R.string.security_scanning),
                     style = MaterialTheme.typography.titleSmall,
                 )
-                report != null -> {
+                trustScore != null -> {
                     Text(
-                        stringResource(R.string.sec_trust_percent_fmt, report.trustPercent.coerceIn(1, 100)),
+                        stringResource(R.string.sec_trust_percent_fmt, trustScore),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                     )
-                    Text(
-                        stringResource(R.string.sec_coverage_percent_fmt, report.assessmentCoveragePercent.coerceIn(0, 100)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    coverage?.let { value ->
+                        Text(
+                            stringResource(R.string.sec_coverage_percent_fmt, value),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 else -> {
                     Text(
