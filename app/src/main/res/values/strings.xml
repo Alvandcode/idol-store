@@ -91,10 +91,10 @@
     <string name="install_other_fmt">برنامه دیگر (%1$s)</string>
 
     <!-- گیت امنیتی -->
-    <string name="security_gate_title">نتیجه بررسی امنیتی</string>
-    <string name="security_gate_hint">گزارش آخرین اسکن خودکار سرور برای همین نسخه نمایش داده می‌شود. نتیجه را ببین و بعد درباره دانلود تصمیم بگیر؛ این گزارش تضمین سلامت نیست.</string>
+    <string name="security_gate_title">درصد قابلیت اعتماد</string>
+    <string name="security_gate_hint">این درصد بر اساس شواهد و میزان پوشش اسکن محاسبه می‌شود و تضمین سلامت نیست. تصمیم دانلود و نصب با شماست.</string>
     <string name="security_scanning">در حال دریافت گزارش امنیتی…</string>
-    <string name="security_scanning_sub">تا دریافت گزارش و نمایش نتیجه، دانلود فعال نمی‌شود.</string>
+    <string name="security_scanning_sub">گزارش در حال دریافت است. پس از نمایش درصد، می‌توانید درباره ادامه دانلود تصمیم بگیرید.</string>
     <string name="sec_status_assessed">ارزیابی کامل شد</string>
     <string name="sec_status_assessed_sub">بررسی‌های قابل‌اجرا تکمیل شدند. امتیاز اعتماد یک شاخص ابتکاری مبتنی بر شواهد است، نه تضمین سلامت یا احتمال آماری.</string>
     <string name="sec_status_warning">نیازمند بازبینی</string>
@@ -107,12 +107,12 @@
     <string name="sec_status_incomplete">اسکن کامل نشده</string>
     <string name="sec_status_incomplete_sub">بعضی اسکن‌رها خطا خوردند (جزئیات پایین). این یعنی تهدیدی پیدا نشده ولی هنوز همه‌چیز بررسی نشده؛ تصمیم با توست.</string>
     <string name="sec_status_not_scanned">گزارش اسکن موجود نیست</string>
-    <string name="sec_status_not_scanned_sub">هنوز اسکنی برای این نسخه منتشر نشده یا گزارش در دسترس نیست. سلامت فایل تأیید نشده است.</string>
+    <string name="sec_status_not_scanned_sub">برای این نسخه گزارش اسکن در دسترس نیست. می‌توانید دوباره بررسی کنید یا بدون گزارش ادامه دهید.</string>
     <string name="sec_status_dangerous">شاخص‌های تهدید جدی شناسایی شد</string>
     <string name="sec_status_dangerous_sub">گزارش شواهدی با شدت بالا ثبت کرده است. این هشدار به‌تنهایی نصب را مسدود نمی‌کند؛ جزئیات را بررسی کن و تصمیم بگیر.</string>
     <string name="sec_confirm_btn">ادامه دانلود</string>
-    <string name="sec_confirm_assessed_btn">نتیجه را دیدم؛ دانلود کن</string>
-    <string name="sec_confirm_warning_btn">هشدار را می‌پذیرم؛ دانلود کن</string>
+    <string name="sec_confirm_assessed_btn">درصد را دیدم؛ ادامه دانلود</string>
+    <string name="sec_confirm_warning_btn">درصد را دیدم؛ ادامه دانلود</string>
     <string name="sec_confirm_unscanned_btn">دانلود بدون گزارش اسکن</string>
     <string name="sec_retry_report_btn">بررسی دوباره گزارش</string>
     <string name="sec_cancel_btn">لغو دانلود</string>
@@ -322,7 +322,7 @@
     <string name="notif_text_fmt">نسخه %1$s منتشر شد — برای دیدن و نصب بزنید</string>
     <string name="notif_bigtext_fmt">«%1$s» بروزرسانی شد. نسخه %2$s منتشر شد — برای دیدن تغییرات و نصب بزنید.</string>
     <string name="notif_permission_denied">برای دریافت اعلان، مجوز نوتیفیکیشن را در تنظیمات بدهید</string>
-    <string name="sec_trust_percent_fmt">امتیاز اعتماد: %1$d از ۱۰۰</string>
+    <string name="sec_trust_percent_fmt">درصد قابلیت اعتماد: %1$d%%</string>
     <string name="sec_coverage_percent_fmt">پوشش ارزیابی: %1$d%%</string>
     <string name="sec_coverage_gaps_fmt">موارد بررسی‌نشده: %1$d</string>
 </resources>
