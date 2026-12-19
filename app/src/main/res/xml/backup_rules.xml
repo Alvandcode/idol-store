@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- EncryptedSharedPreferences depend on Android Keystore keys that are not restored. -->
+    <!-- The legacy file may contain plaintext credentials from older app versions. -->
+    <exclude domain="sharedpref" path="idol_auth.xml" />
+    <exclude domain="sharedpref" path="idol_auth_secure_v2.xml" />
+</full-backup-content>

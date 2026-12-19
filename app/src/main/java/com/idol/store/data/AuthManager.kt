@@ -60,12 +60,26 @@ sealed interface ExchangeResult {
  * 2) توکن دسترسی شخصی (PAT)
  * توکن به‌صورت رمزنگاری‌شده ذخیره می‌شود.
  */
+/**
+ * Migration guard: an unreadable existing legacy store must not be silently
+ * treated as an empty store, because doing so would strand existing accounts.
+ */
+internal fun shouldAbortLegacyCredentialMigration(
+    legacyEncryptedReadable: Boolean,
+    rawLegacyFileHasEntries: Boolean,
+    plaintextValuesFound: Boolean,
+    encryptedReadFailed: Boolean,
+): Boolean = encryptedReadFailed ||
+    (!legacyEncryptedReadable && rawLegacyFileHasEntries && !plaintextValuesFound)
+
 object AuthManager {
 
-    private const val FILE = "idol_auth"
+    private const val FILE = "idol_auth_secure_v2"
+    private const val LEGACY_FILE = "idol_auth"
     private const val KEY = "gh_token"
     private const val KEY_LOGIN = "gh_login"
     private const val KEY_USER_EMAIL = "user_email"
+    private const val KEY_LEGACY_MIGRATION_DONE = "legacy_credentials_migrated_v1"
     private const val SCOPE = "public_repo read:user"
 
     private val client = OkHttpClient()
@@ -73,17 +87,95 @@ object AuthManager {
 
     // ---------- ذخیره توکن ----------
 
-    private fun prefs(context: Context): SharedPreferences = try {
+    /**
+     * Secure token storage. Never downgrade to plaintext preferences.
+     *
+     * One-time migration: if an older app version stored credentials in the
+     * plaintext preferences fallback, copy supported string values into the
+     * encrypted store and clear the legacy file only after a successful commit.
+     * If encryption is unavailable, fail closed rather than exposing tokens.
+     */
+    private fun prefs(context: Context): SharedPreferences {
         val masterKey = MasterKey.Builder(context)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build()
-        EncryptedSharedPreferences.create(
+        val secure = EncryptedSharedPreferences.create(
             context, FILE, masterKey,
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
         )
-    } catch (_: Exception) {
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+        if (!secure.getBoolean(KEY_LEGACY_MIGRATION_DONE, false)) {
+            // The previous release used this filename for both encrypted
+            // preferences and a plaintext fallback. Never mark migration complete
+            // when an existing legacy file cannot be interpreted safely.
+            val knownKeys = listOf(KEY, KEY_LOGIN, KEY_USER_EMAIL)
+            val legacyEncrypted = try {
+                EncryptedSharedPreferences.create(
+                    context, LEGACY_FILE, masterKey,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+                )
+            } catch (_: Exception) {
+                null
+            }
+
+            var encryptedReadFailed = false
+            val encryptedValues = legacyEncrypted?.let { oldSecure ->
+                knownKeys.mapNotNull { key ->
+                    try {
+                        oldSecure.getString(key, null)?.let { key to it }
+                    } catch (_: Exception) {
+                        encryptedReadFailed = true
+                        null
+                    }
+                }
+            }.orEmpty()
+
+            // Also inspect the raw view: the old fallback could have written
+            // plaintext keys into the same file after an earlier encrypted session.
+            val legacyPlain = context.getSharedPreferences(LEGACY_FILE, Context.MODE_PRIVATE)
+            val rawLegacyHasEntries = legacyPlain.all.isNotEmpty()
+            val plaintextValues = knownKeys.mapNotNull { key ->
+                (legacyPlain.all[key] as? String)?.let { key to it }
+            }
+
+            check(!shouldAbortLegacyCredentialMigration(
+                legacyEncryptedReadable = legacyEncrypted != null,
+                rawLegacyFileHasEntries = rawLegacyHasEntries,
+                plaintextValuesFound = plaintextValues.isNotEmpty(),
+                encryptedReadFailed = encryptedReadFailed,
+            )) { "Legacy credentials exist but could not be read safely" }
+
+            // Prefer correctly decrypted values if both representations exist.
+            val valuesToMigrate = (encryptedValues + plaintextValues).distinctBy { it.first }
+
+            if (valuesToMigrate.isNotEmpty()) {
+                val editor = secure.edit()
+                for ((key, value) in valuesToMigrate) {
+                    if (!secure.contains(key)) editor.putString(key, value)
+                }
+                check(editor.commit()) { "Secure credential migration failed" }
+
+                // Do not set the migration marker until cleanup is confirmed.
+                // This lets a later launch retry if legacy plaintext could not be removed.
+                if (encryptedValues.isNotEmpty()) {
+                    val cleanup = legacyEncrypted!!.edit()
+                    encryptedValues.forEach { (key, _) -> cleanup.remove(key) }
+                    check(cleanup.commit()) { "Encrypted legacy credential cleanup failed" }
+                }
+                if (plaintextValues.isNotEmpty()) {
+                    val cleanup = legacyPlain.edit()
+                    plaintextValues.forEach { (key, _) -> cleanup.remove(key) }
+                    check(cleanup.commit()) { "Plaintext legacy credential cleanup failed" }
+                }
+            }
+
+            check(secure.edit().putBoolean(KEY_LEGACY_MIGRATION_DONE, true).commit()) {
+                "Secure credential migration marker failed"
+            }
+        }
+        return secure
     }
 
     fun hasToken(context: Context): Boolean = !token(context).isNullOrBlank()
