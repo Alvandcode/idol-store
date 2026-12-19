@@ -95,12 +95,24 @@ data class SecurityReleaseRef(
 )
 
 @Serializable
+data class SecurityApkSigner(
+    @SerialName("certificate_sha256") val certificateSha256: String? = null,
+)
+
+@Serializable
+data class SecurityBinary(
+    @SerialName("apk_signature") val apkSignature: String? = null,
+    @SerialName("apk_signers") val apkSigners: List<SecurityApkSigner> = emptyList(),
+)
+
+@Serializable
 data class SecurityAsset(
     val name: String,
     val sha256: String? = null,
     val status: String? = null,
     @SerialName("integrity_verified") val integrityVerified: Boolean? = null,
     @SerialName("release_digest_status") val releaseDigestStatus: String? = null,
+    val binary: SecurityBinary? = null,
 )
 
 /** وضعیت نهایی گیت امنیتی برای نمایش در UI */

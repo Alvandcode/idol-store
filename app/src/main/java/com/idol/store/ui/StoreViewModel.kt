@@ -274,7 +274,13 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun download(app: StoreApp, tag: String, asset: GhAsset, expectedSha256: String? = null) {
+    fun download(
+        app: StoreApp,
+        tag: String,
+        asset: GhAsset,
+        expectedSha256: String? = null,
+        expectedSignerCertSha256: List<String> = emptyList(),
+    ) {
         val safeId = app.id.replace(Regex("[^a-zA-Z0-9._-]"), "_")
         val repo = GitHubService.repoFromUrl(app.github).orEmpty()
         val owner = repo.substringBefore('/').takeIf { '/' in repo }.orEmpty()
@@ -296,6 +302,7 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
             fallbackUrls = mirrorUrls + listOfNotNull(asset.url).filter { it != asset.downloadUrl },
             fileName = "$safeId-${tag.replace(Regex("[^a-zA-Z0-9._-]"), "_")}.apk",
             expectedSha256 = expectedSha256,
+            expectedSignerCertSha256 = expectedSignerCertSha256,
         )
     }
 
@@ -359,13 +366,19 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
         val report = _security.value[g.app.id]?.takeIf { it.scannedTag == g.tag }
 
         _securityGate.value = null
-        val expectedSha256 = report?.scannedAssets
-            ?.firstOrNull {
-                it.name.equals(g.asset.name, ignoreCase = true) && it.integrityVerified == true
-            }
+        val scannedAsset = report?.scannedAssets
+            ?.firstOrNull { it.name.equals(g.asset.name, ignoreCase = true) }
+        val expectedSha256 = scannedAsset
+            ?.takeIf { it.integrityVerified == true }
             ?.sha256
             ?.takeIf { it.matches(Regex("(?i)[0-9a-f]{64}")) }
-        download(g.app, g.tag, g.asset, expectedSha256)
+        val expectedSignerCertSha256 = scannedAsset
+            ?.takeIf { it.integrityVerified == true && it.binary?.apkSignature == "verified" }
+            ?.binary?.apkSigners
+            ?.map { it.certificateSha256?.trim()?.lowercase().orEmpty() }
+            ?.takeIf { it.isNotEmpty() && it.all { digest -> digest.matches(Regex("[0-9a-f]{64}")) } }
+            .orEmpty()
+        download(g.app, g.tag, g.asset, expectedSha256, expectedSignerCertSha256)
     }
 
     /** کاربر دانلود را رد کرد */
