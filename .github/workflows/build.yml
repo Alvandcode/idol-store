@@ -1,9 +1,5 @@
 name: Build & Release Idol Store
 
-# برای ساخت GitHub Release و اتصال APK به آن
-permissions:
-  contents: write
-
 on:
   push:
     branches: [ main, master ]
@@ -11,10 +7,17 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
-    name: Build APK
+    name: Build, test and attest APK
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,13 +36,30 @@ jobs:
       - name: Run JVM unit tests
         run: gradle testDebugUnitTest --no-daemon
 
-      # کلید امضای ثابت (لایسنس اپ) — از Secrets خوانده می‌شود تا همه نسخه‌ها
-      # با یک امضا ساخته شوند و آپدیت‌ها بدون حذف، روی نسخه قبلی نصب شوند.
-      - name: Decode signing keystore
+      - name: Validate release signing configuration
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/idol-store.keystore"
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Required signing secret $name is missing."
+              exit 1
+            fi
+          done
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/idol-store.keystore"
+          test -s "$RUNNER_TEMP/idol-store.keystore"
+          keytool -list -keystore "$RUNNER_TEMP/idol-store.keystore" -storepass "$KEYSTORE_PASSWORD" >/dev/null
 
-      # استخراج نسخه از تگ (v1.0.29 → name=1.0.29, code=10029)
+      - name: Decode signing keystore
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          printf '%s' "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > "$RUNNER_TEMP/idol-store.keystore"
+
       - name: Determine version from tag
         id: ver
         run: |
@@ -52,7 +72,7 @@ jobs:
             echo "code=$CODE" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build signed APK
+      - name: Build release APK
         env:
           IDOL_KEYSTORE: ${{ runner.temp }}/idol-store.keystore
           IDOL_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -60,27 +80,45 @@ jobs:
           IDOL_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle assembleRelease --no-daemon "-PAPP_VERSION_NAME=${{ steps.ver.outputs.name || '1.0.29' }}" "-PAPP_VERSION_CODE=${{ steps.ver.outputs.code || '10029' }}"
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: idol-store-apk
-          path: app/build/outputs/apk/release/idolstore-*.apk
-
-      - name: Verify release APK
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Verify APK and generate SHA-256 manifest
+        id: apk
         run: |
+          set -euo pipefail
           shopt -s nullglob
           APK_FILES=(app/build/outputs/apk/release/idolstore-*.apk)
           if [[ ${#APK_FILES[@]} -ne 1 ]]; then
-            echo "Expected exactly one release APK, found ${#APK_FILES[@]}."
+            echo "::error::Expected exactly one release APK, found ${#APK_FILES[@]}."
             exit 1
           fi
-          test -s "${APK_FILES[0]}"
-          echo "Verified release APK: ${APK_FILES[0]}"
+          APK="${APK_FILES[0]}"
+          test -s "$APK"
+          mkdir -p dist
+          cp "$APK" dist/
+          (
+            cd dist
+            sha256sum *.apk > SHA256SUMS.txt
+            sha256sum --check SHA256SUMS.txt
+          )
+          echo "path=dist/$(basename "$APK")" >> "$GITHUB_OUTPUT"
 
-      - name: Attach APK to GitHub Release
+      - name: Attest build provenance
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*.apk
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: idol-store-release
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Attach APK and checksum manifest to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: app/build/outputs/apk/release/idolstore-*.apk
+          files: |
+            dist/*.apk
+            dist/SHA256SUMS.txt
           fail_on_unmatched_files: true
